@@ -19,11 +19,11 @@ import type {
 
 export default async function HomePage() {
   const { supabase } = await getSession();
-  const { accounts, partners } = await getMasterData();
+  // Datos maestros y generación de recurrentes en paralelo (antes iban uno detrás del otro).
+  const [{ accounts, partners }] = await Promise.all([getMasterData(), syncRecurring()]);
 
   const today = todayAR();
   const monthStart = `${today.slice(0, 7)}-01`;
-  await syncRecurring();
 
   const [alerts, reserveRes, balancesRes, positionsRes, recentRes, monthRes, pendingRes, rateRes, receivableRes, projectsRes, commitRes, upcomingRes] = await Promise.all([
     getAlerts(),

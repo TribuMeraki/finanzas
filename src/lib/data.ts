@@ -6,13 +6,21 @@ import type { Account, Category, Client, Member, Partner, Project, Vendor } from
 /** Sesión + miembro actual. Redirige a /login si no hay sesión válida. */
 export const getSession = cache(async () => {
   const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) redirect("/login");
+  // getClaims valida el JWT localmente (sin viaje al servidor de Auth); el middleware ya lo verificó en esta misma request.
+  const { data } = await supabase.auth.getClaims();
+  const claims = data?.claims;
+  if (!claims?.sub) redirect("/login");
+  const user = { id: claims.sub, email: (claims.email as string | undefined) ?? "" };
 
-  const { data: member } = await supabase.from("members").select("*").eq("user_id", user.id).maybeSingle();
-  return { supabase, user, member: (member as Member | null) ?? null };
+  // Miembro + nombre del socio vinculado en una sola consulta.
+  const { data: row } = await supabase.from("members").select("*, partners(name)").eq("user_id", user.id).maybeSingle();
+  const { partners, ...member } = (row ?? {}) as Member & { partners?: { name: string } | null };
+  return {
+    supabase,
+    user,
+    member: row ? (member as Member) : null,
+    partnerName: partners?.name ?? undefined,
+  };
 });
 
 export const getMasterData = cache(async () => {
@@ -29,7 +37,7 @@ export const getMasterData = cache(async () => {
   };
 });
 
-export async function getPermissions() {
+export const getPermissions = cache(async () => {
   const { supabase, member } = await getSession();
   const { data } = await supabase.from("settings").select("value").eq("key", "permisos").maybeSingle();
   const perms = (data?.value ?? {}) as Record<string, boolean>;
@@ -39,16 +47,16 @@ export async function getPermissions() {
     can: (perm: string) => isAdmin || perms[perm] === true,
     raw: perms,
   };
-}
+});
 
-export async function getStartDate(): Promise<string> {
+export const getStartDate = cache(async (): Promise<string> => {
   const { supabase } = await getSession();
   const { data } = await supabase.from("settings").select("value").eq("key", "fecha_inicio").maybeSingle();
   return (data?.value as string | undefined) ?? "2027-01-01";
-}
+});
 
 /** Mapa id -> email de miembros, para mostrar quién registró cada cosa. */
-export async function getMemberNames(): Promise<Record<string, string>> {
+export const getMemberNames = cache(async (): Promise<Record<string, string>> => {
   const { supabase } = await getSession();
   const { data } = await supabase.from("members").select("user_id, email, partner_id, partners(name)");
   const out: Record<string, string> = {};
@@ -56,7 +64,7 @@ export async function getMemberNames(): Promise<Record<string, string>> {
     out[m.user_id] = m.partners?.name ?? m.email;
   }
   return out;
-}
+});
 
 /** Clientes, proveedores y proyectos abiertos (para selects y sugerencias). */
 export const getProjectMasterData = cache(async () => {

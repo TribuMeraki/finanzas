@@ -3,7 +3,7 @@ import Link from "next/link";
 import { getSession } from "@/lib/data";
 
 export default async function AppLayout({ children }: { children: React.ReactNode }) {
-  const { supabase, user, member } = await getSession();
+  const { user, member, partnerName } = await getSession();
 
   if (!member || !member.active) {
     return (
@@ -18,11 +18,6 @@ export default async function AppLayout({ children }: { children: React.ReactNod
       </main>
     );
   }
-
-  // Socio vinculado al usuario: define "mis cuentas", el emisor de facturas y quién paga o cobra por defecto.
-  const partnerName = member.partner_id
-    ? ((await supabase.from("partners").select("name").eq("id", member.partner_id).maybeSingle()).data?.name as string | undefined)
-    : undefined;
 
   return (
     <div className="flex min-h-dvh">
