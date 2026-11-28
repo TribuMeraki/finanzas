@@ -340,11 +340,25 @@ export async function createPartner(_prev: FormState, formData: FormData): Promi
   return { ok: "Socio agregado." };
 }
 
-const PERMISSIONS = ["registrar_apertura", "anular_confirmados", "ajustar_conciliacion", "ver_auditoria"] as const;
+// Deben coincidir con las casillas de Configuración. Antes faltaban
+// gestionar_sueldos y configurar_adicional, y al guardar se perdían.
+const PERMISSIONS = [
+  "registrar_apertura",
+  "anular_confirmados",
+  "ajustar_conciliacion",
+  "ver_auditoria",
+  "gestionar_sueldos",
+  "configurar_adicional",
+  "cerrar_periodos",
+] as const;
 
 export async function updatePermissions(_prev: FormState, formData: FormData): Promise<FormState> {
-  const value = Object.fromEntries(PERMISSIONS.map((p) => [p, formData.get(p) === "on"]));
   const supabase = await createClient();
+  const { data: current } = await supabase.from("settings").select("value").eq("key", "permisos").maybeSingle();
+  const value = {
+    ...((current?.value as Record<string, unknown> | null) ?? {}),
+    ...Object.fromEntries(PERMISSIONS.map((p) => [p, formData.get(p) === "on"])),
+  };
   const { error } = await supabase.from("settings").update({ value, updated_at: new Date().toISOString() }).eq("key", "permisos");
   if (error) return { error: friendly(error.message) };
   revalidatePath("/", "layout");

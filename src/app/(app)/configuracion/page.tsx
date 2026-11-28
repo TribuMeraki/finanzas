@@ -28,6 +28,7 @@ const PERMISSION_LABELS: [string, string][] = [
   ["ver_auditoria", "Ver el historial de auditoría"],
   ["gestionar_sueldos", "Cargar y corregir sueldos acordados"],
   ["configurar_adicional", "Configurar el adicional por rodaje y confirmar jornadas"],
+  ["cerrar_periodos", "Cerrar y reabrir meses, revisar ajustes posteriores"],
 ];
 
 const smallSelect = "h-10 rounded-xl border border-zinc-800 bg-zinc-950 px-2 text-sm text-zinc-200";

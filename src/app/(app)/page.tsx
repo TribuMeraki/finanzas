@@ -2,7 +2,8 @@ import Link from "next/link";
 import { ObligationList } from "@/components/obligation-list";
 import { OperationList } from "@/components/operation-list";
 import { Amount, ButtonLink, Card, CardTitle, EmptyState, Notice, PageHeader } from "@/components/ui";
-import { OBLIGATION_KIND_LABEL, syncRecurring } from "@/lib/commitments";
+import { getAlerts } from "@/lib/alerts";
+import { monthLabel, OBLIGATION_KIND_LABEL, syncRecurring } from "@/lib/commitments";
 import { getMasterData, getSession } from "@/lib/data";
 import { date, money, rate, todayAR, toNumber, type Currency } from "@/lib/format";
 import type {
@@ -24,7 +25,9 @@ export default async function HomePage() {
   const monthStart = `${today.slice(0, 7)}-01`;
   await syncRecurring();
 
-  const [balancesRes, positionsRes, recentRes, monthRes, pendingRes, rateRes, receivableRes, projectsRes, commitRes, upcomingRes] = await Promise.all([
+  const [alerts, reserveRes, balancesRes, positionsRes, recentRes, monthRes, pendingRes, rateRes, receivableRes, projectsRes, commitRes, upcomingRes] = await Promise.all([
+    getAlerts(),
+    supabase.from("monthly_closings").select("period, reserve").eq("status", "cerrado").order("period", { ascending: false }).limit(1).maybeSingle(),
     supabase.from("v_account_balances").select("*").order("partner_name"),
     supabase.from("v_partner_positions").select("*").order("name"),
     supabase.from("operations").select("*").order("effective_date", { ascending: false }).order("number", { ascending: false }).limit(8),
@@ -77,6 +80,9 @@ export default async function HomePage() {
   const ars = by("ARS");
   const usd = by("USD");
   const hasUsd = balances.some((b) => b.currency === "USD");
+  // Reserva del último cierre: es parte de la caja (clasificación), no plata extra.
+  const lastReserve = reserveRes.data as { period: string; reserve: Record<string, { amount?: number }> | null } | null;
+  const reserveOf = (cur: Currency) => toNumber(lastReserve?.reserve?.[cur]?.amount ?? 0);
   const usdInArs = lastRate ? usd.cash * toNumber(lastRate.exchange_rate) : null;
 
   const diffs = balances.filter((b) => b.last_difference !== null && toNumber(b.last_difference) !== 0);
@@ -140,6 +146,16 @@ export default async function HomePage() {
               <Amount value={usd.available} currency="USD" signed={usd.available < 0} className="block text-sm text-emerald-300" />
             ) : null}
             <p className="mt-1 text-xs text-zinc-500">Caja real − compromisos pendientes</p>
+            {lastReserve && (reserveOf("ARS") || reserveOf("USD")) ? (
+              <Link href="/informes" className="mt-2 block border-t border-zinc-800 pt-2 text-xs text-zinc-400 hover:text-zinc-200">
+                Reserva ({monthLabel(lastReserve.period)}): {reserveOf("ARS") ? money(reserveOf("ARS")) : null}
+                {reserveOf("ARS") && reserveOf("USD") ? " + " : null}
+                {reserveOf("USD") ? money(reserveOf("USD"), "USD") : null}
+                <br />
+                Libre después de la reserva: {money(ars.available - reserveOf("ARS"))}
+                {reserveOf("USD") ? ` · ${money(usd.available - reserveOf("USD"), "USD")}` : null}
+              </Link>
+            ) : null}
           </Card>
           <Link href="/facturas?estado=pendientes" className="col-span-2">
             <Card className="p-4 hover:border-zinc-700">
@@ -164,6 +180,19 @@ export default async function HomePage() {
           </Card>
         </div>
       </div>
+
+      {alerts.length > 0 ? (
+        <div className="mb-4 flex flex-col gap-2">
+          {alerts.map((a) => (
+            <Link key={a.key} href={a.href}>
+              <Notice tone={a.tone}>
+                <strong>{a.title}</strong>
+                {a.detail ? <span className="block text-xs opacity-80">{a.detail}</span> : null}
+              </Notice>
+            </Link>
+          ))}
+        </div>
+      ) : null}
 
       {diffs.length > 0 || pendingCount > 0 || neverReconciled.length > 0 ? (
         <div className="mb-4 flex flex-col gap-2">
