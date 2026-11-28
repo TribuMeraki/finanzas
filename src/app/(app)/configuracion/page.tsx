@@ -138,8 +138,11 @@ export default async function SettingsPage() {
           ) : null}
         </Card>
 
-        <Card>
+        <Card id="usuarios" className="scroll-mt-4">
           <CardTitle>Usuarios</CardTitle>
+          <p className="px-4 pb-2 text-xs text-zinc-500">
+            Vinculá cada usuario con su socio: define sus cuentas, el emisor de sus facturas y a nombre de quién carga.
+          </p>
           <ul className="divide-y divide-zinc-800/80">
             {members.map((m) => (
               <li key={m.user_id} className="px-4 py-3">
