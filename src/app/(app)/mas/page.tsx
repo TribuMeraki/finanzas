@@ -3,6 +3,8 @@ import { Card, PageHeader } from "@/components/ui";
 import { getSession } from "@/lib/data";
 
 const MORE_ITEMS = [
+  { href: "/facturas", label: "Facturas y cobranza" },
+  { href: "/cuentas", label: "Cuentas" },
   { href: "/socios", label: "Socios" },
   { href: "/apertura", label: "Apertura de saldos" },
   { href: "/historial", label: "Historial y auditoría" },

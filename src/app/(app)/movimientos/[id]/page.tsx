@@ -5,11 +5,12 @@ import { ActionForm } from "@/components/action-form";
 import { ConfirmForm } from "@/components/confirm";
 import { describeFlow } from "@/components/operation-list";
 import { Amount, Card, CardTitle, inputClass, Label, Notice, PageHeader, StatusBadge } from "@/components/ui";
-import { getMasterData, getMemberNames, getPermissions, getSession } from "@/lib/data";
+import { getMasterData, getMemberNames, getPermissions, getProjectMasterData, getSession } from "@/lib/data";
 import { date, dateTime, money, rate, toNumber } from "@/lib/format";
 import { KIND_LABEL, STATUS_LABEL } from "@/lib/operations";
 import type { Attachment, AuditEntry, Operation } from "@/lib/types";
 import { confirmOperation, voidOperation } from "../../actions";
+import { setOperationProject } from "../../proyectos/actions";
 import { AttachmentUpload } from "./attachments";
 
 export const metadata: Metadata = { title: "Movimiento" };
@@ -32,8 +33,9 @@ export default async function OperationPage({
   if (!opData) notFound();
   const op = opData as Operation;
 
-  const [{ accounts, partners, categories }, perms, names, linesRes, attRes, reversalRes, auditRes] = await Promise.all([
+  const [{ accounts, partners, categories }, { projects, vendors }, perms, names, linesRes, attRes, reversalRes, auditRes, invRes] = await Promise.all([
     getMasterData(),
+    getProjectMasterData(),
     getPermissions(),
     getMemberNames(),
     supabase
@@ -44,7 +46,17 @@ export default async function OperationPage({
     supabase.from("attachments").select("*").eq("operation_id", id).order("created_at"),
     supabase.from("operations").select("id, number").eq("reverses_id", id).maybeSingle(),
     supabase.from("audit_log").select("*").eq("table_name", "operations").eq("record_id", id).order("at"),
+    op.kind === "factura"
+      ? supabase.from("invoices").select("id, number").eq("operation_id", id).maybeSingle()
+      : op.invoice_id
+        ? supabase.from("invoices").select("id, number").eq("id", op.invoice_id).maybeSingle()
+        : Promise.resolve({ data: null }),
   ]);
+  const invoice = invRes.data as { id: string; number: string } | null;
+  const project = projects.find((p) => p.id === op.project_id);
+  const vendor = vendors.find((v) => v.id === op.vendor_id);
+  const isCost = op.kind === "egreso" || op.kind === "gasto_bolsillo";
+  const canImpute = isCost && op.status !== "anulado" && (op.created_by === user.id || perms.isAdmin);
 
   const lines = ((linesRes.data as unknown as { journal_lines: Line[] } | null)?.journal_lines ?? []).sort((a, b) => a.id - b.id);
   const attachments = (attRes.data ?? []) as Attachment[];
@@ -89,6 +101,13 @@ export default async function OperationPage({
       : []),
     ...(category ? ([["Categoría", category.name]] as [string, React.ReactNode][]) : []),
     ...(op.counterparty ? ([["Contraparte", op.counterparty]] as [string, React.ReactNode][]) : []),
+    ...(project
+      ? ([["Proyecto", <Link key="prj" href={`/proyectos/${project.id}`} className="text-emerald-300 hover:underline">{project.name}</Link>]] as [string, React.ReactNode][])
+      : []),
+    ...(vendor && vendor.name !== op.counterparty ? ([["Proveedor", vendor.name]] as [string, React.ReactNode][]) : []),
+    ...(invoice
+      ? ([["Factura", <Link key="inv" href={`/facturas/${invoice.id}`} className="text-emerald-300 hover:underline">{invoice.number}</Link>]] as [string, React.ReactNode][])
+      : []),
     ["Registrado por", `${names[op.created_by] ?? "—"} · ${dateTime(op.created_at)}`],
     ...(op.confirmed_at ? ([["Confirmado por", `${names[op.confirmed_by ?? ""] ?? "—"} · ${dateTime(op.confirmed_at)}`]] as [string, React.ReactNode][]) : []),
     ...(op.voided_at ? ([["Anulado por", `${names[op.voided_by ?? ""] ?? "—"} · ${dateTime(op.voided_at)}`]] as [string, React.ReactNode][]) : []),
@@ -174,7 +193,9 @@ export default async function OperationPage({
                     <span className="text-zinc-300">
                       {a.action === "insert"
                         ? "Creado"
-                        : `Estado: ${STATUS_LABEL[(a.old_data?.status as Operation["status"]) ?? "borrador"]} → ${
+                        : a.old_data?.status === a.new_data?.status
+                          ? "Cambio de proyecto o proveedor"
+                          : `Estado: ${STATUS_LABEL[(a.old_data?.status as Operation["status"]) ?? "borrador"]} → ${
                             STATUS_LABEL[(a.new_data?.status as Operation["status"]) ?? "borrador"]
                           }`}
                     </span>
@@ -207,6 +228,38 @@ export default async function OperationPage({
             <AttachmentUpload operationId={op.id} />
           </Card>
 
+          {canImpute ? (
+            <Card className="p-4">
+              <h2 className="mb-3 text-xs font-medium uppercase tracking-wider text-zinc-400">Proyecto y proveedor</h2>
+              <p className="mb-3 text-sm text-zinc-400">Imputar el gasto a un proyecto no cambia saldos: sólo suma a los costos del proyecto.</p>
+              <ActionForm action={setOperationProject} submitLabel="Guardar imputación" confirmMessage="¿Cambiar el proyecto de este gasto?">
+                <input type="hidden" name="operation_id" value={op.id} />
+                <div>
+                  <Label htmlFor="imp_project">Proyecto</Label>
+                  <select id="imp_project" name="project_id" defaultValue={op.project_id ?? ""} className={inputClass}>
+                    <option value="">Sin proyecto (gasto general)</option>
+                    {projects
+                      .filter((p) => p.status !== "cancelado" || p.id === op.project_id)
+                      .map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                  </select>
+                </div>
+                <div>
+                  <Label htmlFor="imp_vendor">Proveedor</Label>
+                  <input id="imp_vendor" name="vendor" list="imp-vendors" autoComplete="off" maxLength={200} defaultValue={vendor?.name ?? op.counterparty ?? ""} className={inputClass} />
+                  <datalist id="imp-vendors">
+                    {vendors.map((v) => (
+                      <option key={v.id} value={v.name} />
+                    ))}
+                  </datalist>
+                </div>
+              </ActionForm>
+            </Card>
+          ) : null}
+
           {isDraft ? (
             <Card className="p-4">
               <h2 className="mb-3 text-xs font-medium uppercase tracking-wider text-zinc-400">Confirmar</h2>
@@ -227,7 +280,9 @@ export default async function OperationPage({
               </h2>
               <p className="mb-3 text-sm text-zinc-400">
                 {canReverse
-                  ? "Se crea un asiento espejo con fecha de hoy. El movimiento original queda en el historial como anulado."
+                  ? op.kind === "factura"
+                    ? "Se crea un asiento espejo con fecha de hoy y la factura deja de contar como facturada. Si tiene cobros, primero anulá los cobros."
+                    : "Se crea un asiento espejo con fecha de hoy. El movimiento original queda en el historial como anulado."
                   : "El borrador queda en el historial como anulado."}
               </p>
               <ActionForm

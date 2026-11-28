@@ -1,8 +1,10 @@
 # Meraki Finanzas
 
 Aplicación web privada para administrar las finanzas internas de Meraki. Esta versión cubre la **Etapa 1: núcleo financiero**
-del documento maestro: socios y cuentas, registro de movimientos, ingresos y egresos, transferencias, gastos pagados de
-bolsillo, saldo consolidado, conciliación, historial y comprobantes. Incluye pesos (ARS) y dólares (USD).
+(socios y cuentas, movimientos, transferencias, gastos de bolsillo, saldo consolidado, conciliación, historial y comprobantes)
+y la **Etapa 2: proyectos y facturación** (proyectos, presupuestos, facturas, cobros parciales, esquema de cobro 50/50
+configurable, saldos por facturar y por cobrar, costos y proveedores por proyecto y resultado preliminar). Pesos (ARS) y
+dólares (USD).
 
 Stack: Next.js (App Router) + TypeScript + Tailwind · Supabase (Auth, Postgres, RLS, Storage) · Zod.
 
@@ -25,6 +27,28 @@ Stack: Next.js (App Router) + TypeScript + Tailwind · Supabase (Auth, Postgres,
 - **Conciliación**: se informa el saldo real del banco o la app; se guarda la diferencia y, opcionalmente, un ajuste.
 - **Apertura**: el registro empieza el 1/1/2027 (configurable). Los saldos al 31/12/2026 se cargan en la pantalla
   *Apertura*. Antes de la fecha de inicio sólo se admiten saldos iniciales.
+
+## Proyectos, facturas y cobros (Etapa 2)
+
+- **Proyecto**: cliente, tipo de servicio, moneda (ARS o USD), fechas, estado (propuesta, en curso, finalizado, cancelado)
+  y **esquema de cobro**: 50% anticipo y 50% al finalizar por defecto; se puede cambiar por proyecto (100% al final,
+  30/70, tres hitos…). Los porcentajes deben sumar 100.
+- **Presupuestos** con versiones. Sólo uno aprobado por proyecto: al aprobar una versión nueva, la anterior queda como
+  reemplazada. Lo aprobado no se edita.
+- **Emitir una factura no toca la caja**: asiento *Cuentas por cobrar / Ingresos por servicios*. Cada factura lleva socio
+  emisor, número, fechas, importe, moneda del proyecto y el hito al que corresponde.
+- **Registrar un cobro sí**: asiento *Fondos de la cuenta receptora / Cuentas por cobrar*. Puede ser parcial; nunca supera
+  el saldo de la factura; la cuenta debe ser de la misma moneda.
+- **Saldos**: por facturar = presupuesto aprobado − facturado; por cobrar = facturado − cobrado (por proyecto, por cliente
+  y en Inicio). Una factura no cobrada nunca aparece como dinero disponible.
+- **Costos**: los egresos y gastos de bolsillo pueden imputarse a un proyecto y a un proveedor (al cargarlos o después,
+  sin tocar el libro mayor). Se pagan desde la caja común, sin importar quién facturó.
+- **Resultado preliminar** = facturado − costos directos imputados (y caja del proyecto = cobrado − pagado). No incluye
+  sueldos, adicionales ni gastos generales; costos en otra moneda se muestran aparte, sin convertir.
+- **Permisos**: cada socio carga sus propias facturas; un cobro lo carga quien emitió la factura o quien recibió el dinero
+  en su cuenta. Anular facturas o cobros confirmados es del administrador (reversión; una factura con cobros no se anula
+  hasta anular los cobros). Facturas con fecha anterior al inicio del registro (saldos a cobrar previos) sólo con el
+  permiso de saldos iniciales, y se contabilizan contra *Saldos de apertura*.
 
 ## Seguridad
 
@@ -56,8 +80,10 @@ En el celular se puede instalar desde el navegador ("Agregar a pantalla de inici
 ## Pruebas de la base
 
 `supabase/tests/run.sh` crea un Postgres descartable, simula lo mínimo de Supabase (auth, roles, storage), aplica las
-migraciones y corre los escenarios de aceptación (apertura, cobros, transferencias, gasto de bolsillo y reintegro,
-conciliación con ajuste, reversión, permisos, cobros en USD, comisiones y cambio USD→ARS).
+migraciones y corre los escenarios de aceptación: Etapa 1 (apertura, cobros, transferencias, gasto de bolsillo y reintegro,
+conciliación con ajuste, reversión, permisos, cobros en USD, comisiones y cambio USD→ARS) y Etapa 2 (presupuestos y
+versiones, factura que no mueve caja, cobros parciales y tope, permisos por socio, costos imputados, anulación de cobros y
+facturas, proyecto en USD con esquema 30/70, factura previa al inicio).
 
 ```bash
 # con un Postgres local y un usuario con permiso para crear bases
@@ -66,7 +92,7 @@ conciliación con ajuste, reversión, permisos, cobros en USD, comisiones y camb
  
 ## Fuera de esta etapa
 
-Proyectos, facturas y cobranza (Etapa 2); sueldos, adicional de Maru, cuotas y gastos recurrentes (Etapa 3); cierres
+Sueldos, adicional de Maru, cuotas y gastos recurrentes (Etapa 3); cierres
 mensuales e informes PDF/Excel (Etapa 4). Sueldos y adicional de Maru quedan sin importe hasta que los socios lo definan.
  
  

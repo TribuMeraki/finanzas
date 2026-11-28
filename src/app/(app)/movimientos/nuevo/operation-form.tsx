@@ -17,6 +17,7 @@ const DEFAULT_LABELS: Record<Field, string> = {
   currency: "Moneda",
   fee: "Comisión cobrada",
   amount_to: "Importe recibido",
+  project: "Proyecto (opcional)",
 };
 
 const num = (v: string) => {
@@ -34,6 +35,9 @@ export function OperationForm({
   minDate,
   defaultPartnerId,
   lastRate,
+  projects = [],
+  defaultProjectId = null,
+  vendors = [],
 }: {
   shortcut: Shortcut;
   accounts: Account[];
@@ -43,6 +47,9 @@ export function OperationForm({
   minDate: string;
   defaultPartnerId: string | null;
   lastRate: string | null;
+  projects?: { id: string; name: string; currency: string }[];
+  defaultProjectId?: string | null;
+  vendors?: string[];
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(createOperation, {});
   const { onSubmit, dialog } = useConfirmSubmit();
@@ -263,7 +270,27 @@ export function OperationForm({
         {has("counterparty") ? (
           <div>
             <Label htmlFor="counterparty">{label("counterparty")}</Label>
-            <input id="counterparty" name="counterparty" maxLength={200} className={inputClass} />
+            <input id="counterparty" name="counterparty" maxLength={200} list={has("project") ? "vendors-list" : undefined} autoComplete="off" className={inputClass} />
+            {has("project") && vendors.length > 0 ? (
+              <datalist id="vendors-list">
+                {vendors.map((v) => (
+                  <option key={v} value={v} />
+                ))}
+              </datalist>
+            ) : null}
+          </div>
+        ) : null}
+        {has("project") ? (
+          <div>
+            <Label htmlFor="project_id">{label("project")}</Label>
+            <select id="project_id" name="project_id" defaultValue={defaultProjectId ?? ""} className={inputClass}>
+              <option value="">Sin proyecto (gasto general)</option>
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.name}
+                </option>
+              ))}
+            </select>
           </div>
         ) : null}
         <div>

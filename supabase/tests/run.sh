@@ -6,4 +6,4 @@ DIR=$(cd "$(dirname "$0")/.." && pwd)
 dropdb --if-exists "$DB" && createdb "$DB"
 psql -v ON_ERROR_STOP=1 -q -d "$DB" -f "$DIR/tests/00_auth_stub.sql"
 for f in "$DIR"/migrations/*.sql; do psql -v ON_ERROR_STOP=1 -q -d "$DB" -f "$f"; done
-psql -v ON_ERROR_STOP=1 -q -d "$DB" -f "$DIR/tests/10_escenarios.sql"
+for f in "$DIR"/tests/[1-9]*.sql; do psql -v ON_ERROR_STOP=1 -q -d "$DB" -f "$f"; done

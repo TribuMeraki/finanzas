@@ -3,7 +3,7 @@ import { OperationList } from "@/components/operation-list";
 import { Amount, ButtonLink, Card, CardTitle, EmptyState, Notice, PageHeader } from "@/components/ui";
 import { getMasterData, getSession } from "@/lib/data";
 import { date, money, rate, todayAR, toNumber, type Currency } from "@/lib/format";
-import type { AccountBalance, ExchangeRate, Operation, PartnerPosition } from "@/lib/types";
+import type { AccountBalance, ExchangeRate, InvoiceView, Operation, PartnerPosition, ProjectSummary } from "@/lib/types";
 
 export default async function HomePage() {
   const { supabase } = await getSession();
@@ -12,7 +12,7 @@ export default async function HomePage() {
   const today = todayAR();
   const monthStart = `${today.slice(0, 7)}-01`;
 
-  const [balancesRes, positionsRes, recentRes, monthRes, pendingRes, rateRes] = await Promise.all([
+  const [balancesRes, positionsRes, recentRes, monthRes, pendingRes, rateRes, receivableRes, projectsRes] = await Promise.all([
     supabase.from("v_account_balances").select("*").order("partner_name"),
     supabase.from("v_partner_positions").select("*").order("name"),
     supabase.from("operations").select("*").order("effective_date", { ascending: false }).order("number", { ascending: false }).limit(8),
@@ -20,12 +20,18 @@ export default async function HomePage() {
       .from("operations")
       .select("kind, amount, currency, fee_amount")
       .eq("status", "confirmado")
-      .in("kind", ["ingreso", "egreso", "gasto_bolsillo", "transferencia", "cambio_moneda"])
+      .in("kind", ["ingreso", "cobro", "egreso", "gasto_bolsillo", "transferencia", "cambio_moneda"])
       .gte("effective_date", monthStart)
       .lte("effective_date", today),
     supabase.from("operations").select("id", { count: "exact", head: true }).in("status", ["borrador", "pendiente"]),
     supabase.from("v_last_exchange_rate").select("*").maybeSingle(),
+    supabase.from("v_invoices").select("currency, outstanding, state").eq("voided", false).gt("outstanding", 0),
+    supabase.from("v_projects").select("*").in("status", ["propuesta", "en_curso"]).order("number", { ascending: false }).limit(5),
   ]);
+  const receivables = (receivableRes.data ?? []) as Pick<InvoiceView, "currency" | "outstanding" | "state">[];
+  const activeProjects = (projectsRes.data ?? []) as ProjectSummary[];
+  const receivable = (cur: Currency) => receivables.filter((r) => r.currency === cur).reduce((s, r) => s + toNumber(r.outstanding), 0);
+  const overdue = receivables.filter((r) => r.state === "vencida").length;
 
   const balances = (balancesRes.data ?? []) as AccountBalance[];
   const positions = (positionsRes.data ?? []) as PartnerPosition[];
@@ -38,7 +44,7 @@ export default async function HomePage() {
     const pos = positions.filter((p) => p.currency === cur);
     const commitments = pos.reduce((s, p) => s + toNumber(p.reimbursements_due) + toNumber(p.loans_due), 0);
     const ops = monthOps.filter((o) => o.currency === cur);
-    const income = ops.filter((o) => o.kind === "ingreso").reduce((s, o) => s + toNumber(o.amount), 0);
+    const income = ops.filter((o) => o.kind === "ingreso" || o.kind === "cobro").reduce((s, o) => s + toNumber(o.amount), 0);
     const expenses = ops
       .filter((o) => o.kind === "egreso" || o.kind === "gasto_bolsillo")
       .reduce((s, o) => s + toNumber(o.amount), 0) + ops.reduce((s, o) => s + toNumber(o.fee_amount), 0);
@@ -104,8 +110,18 @@ export default async function HomePage() {
             <Amount value={ars.available} className="mt-1 block text-lg font-semibold text-emerald-300" />
             <p className="mt-1 text-xs text-zinc-500">Caja ARS − compromisos ARS</p>
           </Card>
+          <Link href="/facturas?estado=pendientes" className="col-span-2">
+            <Card className="p-4 hover:border-zinc-700">
+              <p className="text-xs uppercase tracking-wider text-zinc-400">Facturas por cobrar</p>
+              <Amount value={receivable("ARS")} className="mt-1 block text-lg font-semibold text-amber-300" />
+              {receivable("USD") ? <Amount value={receivable("USD")} currency="USD" className="block text-sm text-amber-300" /> : null}
+              <p className="mt-1 text-xs text-zinc-500">
+                {receivables.length} factura(s) abiertas{overdue ? ` · ${overdue} vencida(s)` : ""}. No es dinero disponible hasta que se cobra.
+              </p>
+            </Card>
+          </Link>
           <Card className="p-4">
-            <p className="text-xs uppercase tracking-wider text-zinc-400">Ingresos del mes</p>
+            <p className="text-xs uppercase tracking-wider text-zinc-400">Ingresos cobrados del mes</p>
             <Amount value={ars.income} className="mt-1 block text-lg font-semibold" />
             {usd.income ? <Amount value={usd.income} currency="USD" className="block text-sm text-zinc-300" /> : null}
           </Card>
@@ -140,6 +156,30 @@ export default async function HomePage() {
             </Notice>
           ) : null}
         </div>
+      ) : null}
+
+      {activeProjects.length > 0 ? (
+        <Card className="mb-4">
+          <CardTitle action={<Link href="/proyectos" className="text-xs text-zinc-400 hover:text-zinc-100">Ver todos</Link>}>
+            Proyectos activos
+          </CardTitle>
+          <ul className="divide-y divide-zinc-800/80">
+            {activeProjects.map((p) => (
+              <li key={p.id}>
+                <Link href={`/proyectos/${p.id}`} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-zinc-800/40">
+                  <span className="min-w-0">
+                    <span className="block truncate text-sm text-zinc-100">{p.name}</span>
+                    <span className="block truncate text-xs text-zinc-500">{p.client_name}</span>
+                  </span>
+                  <span className="shrink-0 text-right text-xs">
+                    <span className="block text-zinc-400">por cobrar</span>
+                    <Amount value={p.to_collect} currency={p.currency} className={toNumber(p.to_collect) > 0 ? "text-amber-300" : "text-zinc-400"} />
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
       ) : null}
 
       <div className="grid grid-cols-1 gap-4 md:grid-cols-2">

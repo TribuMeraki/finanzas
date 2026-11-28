@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { cache } from "react";
 import { createClient } from "./supabase/server";
-import type { Account, Category, Member, Partner } from "./types";
+import type { Account, Category, Client, Member, Partner, Project, Vendor } from "./types";
 
 /** Sesión + miembro actual. Redirige a /login si no hay sesión válida. */
 export const getSession = cache(async () => {
@@ -57,3 +57,18 @@ export async function getMemberNames(): Promise<Record<string, string>> {
   }
   return out;
 }
+
+/** Clientes, proveedores y proyectos abiertos (para selects y sugerencias). */
+export const getProjectMasterData = cache(async () => {
+  const { supabase } = await getSession();
+  const [clients, vendors, projects] = await Promise.all([
+    supabase.from("clients").select("*").order("name"),
+    supabase.from("vendors").select("*").order("name"),
+    supabase.from("projects").select("id, number, name, currency, status, client_id, payment_terms").order("number", { ascending: false }),
+  ]);
+  return {
+    clients: (clients.data ?? []) as Client[],
+    vendors: (vendors.data ?? []) as Vendor[],
+    projects: (projects.data ?? []) as Pick<Project, "id" | "number" | "name" | "currency" | "status" | "client_id" | "payment_terms">[],
+  };
+});

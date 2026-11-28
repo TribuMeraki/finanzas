@@ -10,6 +10,8 @@ export type OperationKind =
   | "devolucion_prestamo"
   | "cambio_moneda"
   | "ajuste_conciliacion"
+  | "factura"
+  | "cobro"
   | "reversion";
 
 export type OperationStatus = "borrador" | "pendiente" | "confirmado" | "anulado";
@@ -64,6 +66,9 @@ export interface Operation {
   category_id: string | null;
   counterparty: string | null;
   reverses_id: string | null;
+  project_id: string | null;
+  vendor_id: string | null;
+  invoice_id: string | null;
   void_reason: string | null;
   created_by: string;
   created_at: string;
@@ -155,4 +160,108 @@ export interface Attachment {
   size_bytes: number | null;
   uploaded_by: string;
   created_at: string;
+}
+
+export type Currency = "ARS" | "USD";
+export type ProjectStatus = "propuesta" | "en_curso" | "finalizado" | "cancelado";
+export type BudgetStatus = "borrador" | "enviado" | "aprobado" | "rechazado" | "reemplazado";
+export type InvoiceState = "emitida" | "parcial" | "vencida" | "cobrada" | "anulada";
+
+export interface PaymentTerm {
+  label: string;
+  pct: number;
+  when?: "inicio" | "finalizacion" | "otro";
+}
+
+export interface Client {
+  id: string;
+  name: string;
+  notes: string | null;
+  active: boolean;
+}
+
+export interface Vendor {
+  id: string;
+  name: string;
+  notes: string | null;
+  active: boolean;
+}
+
+export interface Project {
+  id: string;
+  number: number;
+  name: string;
+  client_id: string;
+  service_type: string | null;
+  description: string | null;
+  currency: Currency;
+  start_date: string | null;
+  end_date: string | null;
+  status: ProjectStatus;
+  payment_terms: PaymentTerm[];
+  created_by: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface ProjectSummary extends Project {
+  client_name: string;
+  approved_budget: string | null;
+  approved_version: number | null;
+  invoiced: string;
+  collected: string;
+  to_invoice: string | null;
+  to_collect: string;
+  open_invoices: number;
+  costs: string;
+  has_other_currency_costs: boolean;
+}
+
+export interface Budget {
+  id: string;
+  project_id: string;
+  version: number;
+  amount: string;
+  currency: Currency;
+  status: BudgetStatus;
+  issued_on: string | null;
+  approved_on: string | null;
+  notes: string | null;
+  created_by: string | null;
+  created_at: string;
+}
+
+export interface InvoiceView {
+  id: string;
+  project_id: string;
+  operation_id: string;
+  issuer_partner_id: string;
+  number: string;
+  issue_date: string;
+  due_date: string | null;
+  amount: string;
+  currency: Currency;
+  concept: string | null;
+  description: string | null;
+  created_by: string;
+  created_at: string;
+  operation_number: number;
+  project_name: string;
+  client_id: string;
+  client_name: string;
+  issuer_name: string;
+  voided: boolean;
+  collected: string;
+  outstanding: string;
+  last_collected_on: string | null;
+  state: InvoiceState;
+}
+
+export interface ProjectCost {
+  project_id: string;
+  currency: Currency;
+  paid: string | null;
+  out_of_pocket: string | null;
+  total: string;
+  operations: number;
 }

@@ -16,6 +16,8 @@ const I = {
   gear: <path d="M12 15a3 3 0 1 0 0-6 3 3 0 0 0 0 6m7.4-3a7.4 7.4 0 0 0-.1-1.2l2-1.6-2-3.4-2.4 1a7 7 0 0 0-2-1.2L14.5 3h-4l-.4 2.6a7 7 0 0 0-2 1.2l-2.4-1-2 3.4 2 1.6a7.4 7.4 0 0 0 0 2.4l-2 1.6 2 3.4 2.4-1a7 7 0 0 0 2 1.2l.4 2.6h4l.4-2.6a7 7 0 0 0 2-1.2l2.4 1 2-3.4-2-1.6c.1-.4.1-.8.1-1.2" />,
   more: <path d="M5 12h.01M12 12h.01M19 12h.01" />,
   plus: <path d="M12 5v14M5 12h14" />,
+  folder: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
+  receipt: <path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3" />,
 };
 
 function Icon({ d, className = "h-5 w-5" }: { d: ReactNode; className?: string }) {
@@ -28,7 +30,9 @@ function Icon({ d, className = "h-5 w-5" }: { d: ReactNode; className?: string }
 
 const MAIN: Item[] = [
   { href: "/", label: "Inicio", icon: I.home },
+  { href: "/proyectos", label: "Proyectos", icon: I.folder },
   { href: "/movimientos", label: "Movimientos", icon: I.list },
+  { href: "/facturas", label: "Facturas", icon: I.receipt },
   { href: "/cuentas", label: "Cuentas", icon: I.bank },
   { href: "/socios", label: "Socios", icon: I.users },
 ];
@@ -95,7 +99,10 @@ export function BottomNav() {
       {it.label}
     </Link>
   );
-  const moreActive = SECONDARY.some((s) => isActive(pathname, s.href)) || pathname.startsWith("/socios") || pathname === "/mas";
+  const moreActive =
+    SECONDARY.some((s) => isActive(pathname, s.href)) ||
+    ["/socios", "/cuentas", "/facturas"].some((h) => pathname.startsWith(h)) ||
+    pathname === "/mas";
   return (
     <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-900 bg-zinc-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
       <div className="mx-auto flex max-w-md items-end">
