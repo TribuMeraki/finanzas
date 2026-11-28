@@ -25,6 +25,10 @@ export function describeFlow(op: Operation, accounts: Map<string, Account>, part
       return `Emitió ${partner} · no mueve caja`;
     case "cobro":
       return `${op.counterparty ?? "Cliente"} → ${to}`;
+    case "remuneracion":
+      return `Meraki le debe a ${partner} · no mueve caja`;
+    case "pago_remuneracion":
+      return `${from} → ${partner}${op.is_advance ? " (adelanto)" : ""}`;
     default:
       return from && to ? `${from} → ${to}` : (to ?? from ?? "");
   }

@@ -4,6 +4,11 @@ import { getSession } from "@/lib/data";
 
 const MORE_ITEMS = [
   { href: "/facturas", label: "Facturas y cobranza" },
+  { href: "/compromisos", label: "Compromisos y vencimientos" },
+  { href: "/sueldos", label: "Sueldos" },
+  { href: "/rodajes", label: "Rodajes (adicional)" },
+  { href: "/recurrentes", label: "Gastos recurrentes" },
+  { href: "/equipamiento", label: "Equipamiento y cuotas" },
   { href: "/cuentas", label: "Cuentas" },
   { href: "/socios", label: "Socios" },
   { href: "/apertura", label: "Apertura de saldos" },

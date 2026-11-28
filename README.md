@@ -2,9 +2,10 @@
 
 Aplicación web privada para administrar las finanzas internas de Meraki. Esta versión cubre la **Etapa 1: núcleo financiero**
 (socios y cuentas, movimientos, transferencias, gastos de bolsillo, saldo consolidado, conciliación, historial y comprobantes)
-y la **Etapa 2: proyectos y facturación** (proyectos, presupuestos, facturas, cobros parciales, esquema de cobro 50/50
-configurable, saldos por facturar y por cobrar, costos y proveedores por proyecto y resultado preliminar). Pesos (ARS) y
-dólares (USD).
+la **Etapa 2: proyectos y facturación** (proyectos, presupuestos, facturas, cobros parciales, esquema de cobro 50/50
+configurable, saldos por facturar y por cobrar, costos y proveedores por proyecto y resultado preliminar) y la **Etapa 3:
+socios y compromisos** (sueldos variables por período con pagos parciales y adelantos, adicional por rodaje, reintegros y
+préstamos de socios, gastos recurrentes, equipamiento en cuotas y vencimientos de proveedores). Pesos (ARS) y dólares (USD).
 
 Stack: Next.js (App Router) + TypeScript + Tailwind · Supabase (Auth, Postgres, RLS, Storage) · Zod.
 
@@ -55,6 +56,35 @@ Stack: Next.js (App Router) + TypeScript + Tailwind · Supabase (Auth, Postgres,
   hasta anular los cobros). Facturas con fecha anterior al inicio del registro (saldos a cobrar previos) sólo con el
   permiso de saldos iniciales, y se contabilizan contra *Saldos de apertura*.
 
+## Socios y compromisos (Etapa 3)
+
+- **Compromiso** = algo que Meraki tiene que pagar. Pendiente = importe − pagos confirmados. Inicio muestra
+  **Disponible = caja real − compromisos pendientes** (por moneda), con el detalle por tipo y los próximos vencimientos.
+- **Sueldos**: variables e individuales. Para cada socio y mes, quien tenga el permiso (admin por defecto) carga el
+  importe acordado; eso **devenga** el sueldo (Gastos: Sueldos / Sueldos por pagar a X) sin tocar la caja. Los pagos
+  pueden ser parciales o **adelantos** (aun sin sueldo acordado) y salen de la cuenta de Meraki elegida. Corregir el
+  importe revierte el devengamiento anterior y genera el nuevo. Se ve acordado, pagado, adelantos, pendiente, pagado de
+  más y fecha del último pago.
+- **Adicional por rodaje**: importe fijo configurable (sin valor hasta que se cargue), quién lo cobra (Maru) y el
+  **criterio para rodajes de varios días** (sin definir por defecto: un adicional por día, o uno por rodaje). Cada
+  jornada se registra vinculada a un proyecto; al **confirmar la participación** (un admin u otro socio, no la
+  beneficiaria) se genera el adicional como compromiso. Pagos parciales, total mensual y saldo pendiente. El importe
+  queda fijado en cada jornada: cambiar la configuración no altera las ya cargadas.
+- **Reintegros y préstamos de socios**: siguen siendo pasivos del libro mayor (Etapa 1) y se suman a los compromisos.
+- **Gastos recurrentes** (Drive, IA, software, monotributos…): importe fijo o estimado, frecuencia, primer vencimiento,
+  cuenta pagadora y categoría. Los vencimientos se generan solos hasta fin del mes siguiente. Si el importe es estimado,
+  se corrige al pagar y ese pasa a ser el real. Un cambio en la plantilla actualiza sólo los vencimientos sin pagos.
+- **Equipamiento y cuotas**: precio, cantidad e importe de cuotas (o total ÷ cuotas) y primer vencimiento. **Cada
+  cuota futura es un compromiso, no un egreso**; recién al pagarla es un egreso. Saldo de financiación por equipo.
+- **Proveedores y vencimientos**: un pago a un proveedor con fecha, opcionalmente de un proyecto (al pagarlo suma a sus
+  costos). Pagos parciales.
+- Cuotas, recurrentes y proveedores se pueden pagar desde una cuenta (egreso) o **de bolsillo** por un socio (queda el
+  reintegro). Un pago se corrige anulándolo (reversión); un compromiso sin pagos se anula con motivo. Nada se borra.
+- **Socios** muestra cuánto le debe Meraki a cada uno: sueldos, adicionales, reintegros y préstamos.
+- **Permisos**: un pago lo registra quien tiene la cuenta que pagó, el socio que pagó de su bolsillo, el beneficiario
+  del sueldo o adicional, o un admin. Cargar sueldos y configurar el adicional son del admin (ampliables en
+  Configuración → Permisos). Anular algo ya devengado requiere el permiso de anular confirmados.
+
 ## Seguridad
 
 - Ingreso con enlace mágico por correo. **El primer usuario que se registre queda como administrador**; los demás sólo
@@ -88,7 +118,11 @@ En el celular se puede instalar desde el navegador ("Agregar a pantalla de inici
 migraciones y corre los escenarios de aceptación: Etapa 1 (apertura, cobros, transferencias, gasto de bolsillo y reintegro,
 conciliación con ajuste, reversión, permisos, cobros en USD, comisiones y cambio USD→ARS) y Etapa 2 (presupuestos y
 versiones, factura que no mueve caja, cobros parciales y tope, permisos por socio, costos imputados, anulación de cobros y
-facturas, proyecto en USD con esquema 30/70, factura previa al inicio).
+facturas, proyecto en USD con esquema 30/70, factura previa al inicio) y Etapa 3 (sueldos distintos, sueldo parcial,
+adelanto sin sueldo acordado y corrección del importe, dos rodajes con adicional, pago parcial de un adicional, criterios
+de varios días, notebook en cuotas que no es egreso hasta pagarse, gasto recurrente variable, pago de bolsillo,
+vencimiento de proveedor imputado a proyecto, anulación de pagos y disponible). Cada migración se aplica en una sola
+transacción, como en el SQL Editor de Supabase.
 
 ```bash
 # con un Postgres local y un usuario con permiso para crear bases
@@ -97,7 +131,4 @@ facturas, proyecto en USD con esquema 30/70, factura previa al inicio).
  
 ## Fuera de esta etapa
 
-Sueldos, adicional de Maru, cuotas y gastos recurrentes (Etapa 3); cierres
-mensuales e informes PDF/Excel (Etapa 4). Sueldos y adicional de Maru quedan sin importe hasta que los socios lo definan.
- 
- 
+Cierres mensuales guiados, informes PDF/Excel, proyecciones y alertas de vencimientos (Etapa 4).

@@ -1,9 +1,20 @@
 import Link from "next/link";
+import { ObligationList } from "@/components/obligation-list";
 import { OperationList } from "@/components/operation-list";
 import { Amount, ButtonLink, Card, CardTitle, EmptyState, Notice, PageHeader } from "@/components/ui";
+import { OBLIGATION_KIND_LABEL, syncRecurring } from "@/lib/commitments";
 import { getMasterData, getSession } from "@/lib/data";
 import { date, money, rate, todayAR, toNumber, type Currency } from "@/lib/format";
-import type { AccountBalance, ExchangeRate, InvoiceView, Operation, PartnerPosition, ProjectSummary } from "@/lib/types";
+import type {
+  AccountBalance,
+  CommitmentSummary,
+  ExchangeRate,
+  InvoiceView,
+  ObligationView,
+  Operation,
+  PartnerPosition,
+  ProjectSummary,
+} from "@/lib/types";
 
 export default async function HomePage() {
   const { supabase } = await getSession();
@@ -11,8 +22,9 @@ export default async function HomePage() {
 
   const today = todayAR();
   const monthStart = `${today.slice(0, 7)}-01`;
+  await syncRecurring();
 
-  const [balancesRes, positionsRes, recentRes, monthRes, pendingRes, rateRes, receivableRes, projectsRes] = await Promise.all([
+  const [balancesRes, positionsRes, recentRes, monthRes, pendingRes, rateRes, receivableRes, projectsRes, commitRes, upcomingRes] = await Promise.all([
     supabase.from("v_account_balances").select("*").order("partner_name"),
     supabase.from("v_partner_positions").select("*").order("name"),
     supabase.from("operations").select("*").order("effective_date", { ascending: false }).order("number", { ascending: false }).limit(8),
@@ -27,7 +39,17 @@ export default async function HomePage() {
     supabase.from("v_last_exchange_rate").select("*").maybeSingle(),
     supabase.from("v_invoices").select("currency, outstanding, state").eq("voided", false).gt("outstanding", 0),
     supabase.from("v_projects").select("*").in("status", ["propuesta", "en_curso"]).order("number", { ascending: false }).limit(5),
+    supabase.from("v_commitments_summary").select("*"),
+    supabase
+      .from("v_obligations")
+      .select("*")
+      .is("voided_at", null)
+      .gt("pending", 0)
+      .order("due_date", { ascending: true, nullsFirst: false })
+      .limit(6),
   ]);
+  const commitments = (commitRes.data ?? []) as CommitmentSummary[];
+  const upcoming = (upcomingRes.data ?? []) as ObligationView[];
   const receivables = (receivableRes.data ?? []) as Pick<InvoiceView, "currency" | "outstanding" | "state">[];
   const activeProjects = (projectsRes.data ?? []) as ProjectSummary[];
   const receivable = (cur: Currency) => receivables.filter((r) => r.currency === cur).reduce((s, r) => s + toNumber(r.outstanding), 0);
@@ -41,14 +63,16 @@ export default async function HomePage() {
 
   const by = (cur: Currency) => {
     const cash = balances.filter((b) => b.currency === cur).reduce((s, b) => s + toNumber(b.balance), 0);
-    const pos = positions.filter((p) => p.currency === cur);
-    const commitments = pos.reduce((s, p) => s + toNumber(p.reimbursements_due) + toNumber(p.loans_due), 0);
+    // Compromisos: sueldos, adicionales, cuotas, recurrentes y proveedores pendientes + reintegros y préstamos de socios.
+    const committed = commitments.filter((c) => c.currency === cur);
+    const commitmentsTotal = committed.reduce((s, c) => s + toNumber(c.pending), 0);
+    const due30 = committed.reduce((s, c) => s + toNumber(c.due_30d), 0);
     const ops = monthOps.filter((o) => o.currency === cur);
     const income = ops.filter((o) => o.kind === "ingreso" || o.kind === "cobro").reduce((s, o) => s + toNumber(o.amount), 0);
     const expenses = ops
       .filter((o) => o.kind === "egreso" || o.kind === "gasto_bolsillo")
       .reduce((s, o) => s + toNumber(o.amount), 0) + ops.reduce((s, o) => s + toNumber(o.fee_amount), 0);
-    return { cash, commitments, available: cash - commitments, income, expenses };
+    return { cash, commitments: commitmentsTotal, due30, available: cash - commitmentsTotal, income, expenses };
   };
   const ars = by("ARS");
   const usd = by("USD");
@@ -99,16 +123,23 @@ export default async function HomePage() {
           )}
         </Card>
         <div className="grid grid-cols-2 gap-3 md:col-span-2">
-          <Card className="p-4">
-            <p className="text-xs uppercase tracking-wider text-zinc-400">Compromisos</p>
-            <Amount value={ars.commitments} className="mt-1 block text-lg font-semibold text-amber-300" />
-            {usd.commitments ? <Amount value={usd.commitments} currency="USD" className="block text-sm text-amber-300" /> : null}
-            <p className="mt-1 text-xs text-zinc-500">Reintegros y préstamos de socios</p>
-          </Card>
+          <Link href="/compromisos">
+            <Card className="h-full p-4 hover:border-zinc-700">
+              <p className="text-xs uppercase tracking-wider text-zinc-400">Compromisos</p>
+              <Amount value={ars.commitments} className="mt-1 block text-lg font-semibold text-amber-300" />
+              {usd.commitments ? <Amount value={usd.commitments} currency="USD" className="block text-sm text-amber-300" /> : null}
+              <p className="mt-1 text-xs text-zinc-500">
+                {ars.due30 ? <>Próximos 30 días: {money(ars.due30)}. </> : null}Ver detalle ›
+              </p>
+            </Card>
+          </Link>
           <Card className="p-4">
             <p className="text-xs uppercase tracking-wider text-zinc-400">Disponible en pesos</p>
-            <Amount value={ars.available} className="mt-1 block text-lg font-semibold text-emerald-300" />
-            <p className="mt-1 text-xs text-zinc-500">Caja ARS − compromisos ARS</p>
+            <Amount value={ars.available} signed={ars.available < 0} className="mt-1 block text-lg font-semibold text-emerald-300" />
+            {hasUsd || usd.commitments ? (
+              <Amount value={usd.available} currency="USD" signed={usd.available < 0} className="block text-sm text-emerald-300" />
+            ) : null}
+            <p className="mt-1 text-xs text-zinc-500">Caja real − compromisos pendientes</p>
           </Card>
           <Link href="/facturas?estado=pendientes" className="col-span-2">
             <Card className="p-4 hover:border-zinc-700">
@@ -156,6 +187,34 @@ export default async function HomePage() {
             </Notice>
           ) : null}
         </div>
+      ) : null}
+
+      {commitments.length > 0 ? (
+        <Card className="mb-4">
+          <CardTitle action={<Link href="/compromisos" className="text-xs text-zinc-400 hover:text-zinc-100">Ver todos</Link>}>
+            Compromisos pendientes
+          </CardTitle>
+          <ul className="grid grid-cols-1 gap-x-6 px-4 pb-2 text-sm md:grid-cols-2">
+            {commitments
+              .slice()
+              .sort((a, b) => toNumber(b.pending) - toNumber(a.pending))
+              .map((c) => (
+                <li key={`${c.kind}-${c.currency}`} className="flex justify-between border-b border-zinc-800/60 py-2">
+                  <span className="text-zinc-400">
+                    {OBLIGATION_KIND_LABEL[c.kind]}
+                    {c.overdue ? <span className="ml-1 text-xs text-rose-300">{c.overdue} vencido(s)</span> : null}
+                  </span>
+                  <Amount value={c.pending} currency={c.currency} className="text-amber-300" />
+                </li>
+              ))}
+          </ul>
+          {upcoming.length > 0 ? (
+            <>
+              <p className="px-4 pt-2 text-xs uppercase tracking-wider text-zinc-500">Próximos vencimientos</p>
+              <ObligationList items={upcoming} />
+            </>
+          ) : null}
+        </Card>
       ) : null}
 
       {activeProjects.length > 0 ? (

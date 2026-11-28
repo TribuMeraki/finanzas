@@ -113,6 +113,9 @@ export default async function OperationPage({
     ...(invoice
       ? ([["Factura", <Link key="inv" href={`/facturas/${invoice.id}`} className="text-emerald-300 hover:underline">{invoice.number}</Link>]] as [string, React.ReactNode][])
       : []),
+    ...(op.obligation_id
+      ? ([["Compromiso", <Link key="ob" href={`/compromisos/${op.obligation_id}`} className="text-emerald-300 hover:underline">{op.is_advance ? "Ver sueldo (adelanto)" : "Ver compromiso"}</Link>]] as [string, React.ReactNode][])
+      : []),
     ["Registrado por", `${names[op.created_by] ?? "—"} · ${dateTime(op.created_at)}`],
     ...(op.confirmed_at ? ([["Confirmado por", `${names[op.confirmed_by ?? ""] ?? "—"} · ${dateTime(op.confirmed_at)}`]] as [string, React.ReactNode][]) : []),
     ...(op.voided_at ? ([["Anulado por", `${names[op.voided_by ?? ""] ?? "—"} · ${dateTime(op.voided_at)}`]] as [string, React.ReactNode][]) : []),

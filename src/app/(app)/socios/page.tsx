@@ -3,16 +3,19 @@ import Link from "next/link";
 import { Amount, Card, PageHeader } from "@/components/ui";
 import { getSession } from "@/lib/data";
 import { toNumber } from "@/lib/format";
-import type { AccountBalance, PartnerPosition } from "@/lib/types";
+import type { AccountBalance, PartnerDues, PartnerPosition } from "@/lib/types";
 
 export const metadata: Metadata = { title: "Socios" };
 
 export default async function PartnersPage() {
   const { supabase } = await getSession();
-  const [pos, bal] = await Promise.all([
+  const [pos, bal, duesRes] = await Promise.all([
     supabase.from("v_partner_positions").select("*").order("name"),
     supabase.from("v_account_balances").select("*").order("account_name"),
+    supabase.from("v_partner_dues").select("*"),
   ]);
+  const dues = (duesRes.data ?? []) as PartnerDues[];
+  const dueFor = (p: PartnerPosition) => dues.find((d) => d.partner_id === p.partner_id && d.currency === p.currency);
   const positions = (pos.data ?? []) as PartnerPosition[];
   const balances = (bal.data ?? []) as AccountBalance[];
 
@@ -26,7 +29,8 @@ export default async function PartnersPage() {
               p.currency === "ARS" ||
               balances.some((b) => b.partner_id === p.partner_id && b.currency === "USD") ||
               toNumber(p.reimbursements_due) !== 0 ||
-              toNumber(p.loans_due) !== 0,
+              toNumber(p.loans_due) !== 0 ||
+              toNumber(dueFor(p)?.total_due) !== 0,
           )
           .map((p) => (
           <Card key={`${p.partner_id}-${p.currency}`} className="p-4">
@@ -49,6 +53,34 @@ export default async function PartnersPage() {
             </ul>
             <dl className="mt-4 divide-y divide-zinc-800/80 border-t border-zinc-800/80 text-sm">
               <div className="flex justify-between py-2">
+                <dt className="text-zinc-400">Sueldos pendientes</dt>
+                <dd className={toNumber(dueFor(p)?.salaries_due) > 0 ? "text-amber-300" : "text-zinc-500"}>
+                  <Amount value={dueFor(p)?.salaries_due} currency={p.currency} />
+                </dd>
+              </div>
+              {toNumber(dueFor(p)?.advances_unassigned) > 0 ? (
+                <div className="flex justify-between py-2">
+                  <dt className="text-zinc-400">Adelantos sin sueldo acordado</dt>
+                  <dd className="text-zinc-300">
+                    <Amount value={dueFor(p)?.advances_unassigned} currency={p.currency} />
+                  </dd>
+                </div>
+              ) : null}
+              {toNumber(dueFor(p)?.salaries_overpaid) > 0 ? (
+                <div className="flex justify-between py-2">
+                  <dt className="text-zinc-400">Sueldo cobrado de más</dt>
+                  <dd className="text-rose-300">
+                    <Amount value={dueFor(p)?.salaries_overpaid} currency={p.currency} />
+                  </dd>
+                </div>
+              ) : null}
+              <div className="flex justify-between py-2">
+                <dt className="text-zinc-400">Adicionales por rodaje</dt>
+                <dd className={toNumber(dueFor(p)?.extras_due) > 0 ? "text-amber-300" : "text-zinc-500"}>
+                  <Amount value={dueFor(p)?.extras_due} currency={p.currency} />
+                </dd>
+              </div>
+              <div className="flex justify-between py-2">
                 <dt className="text-zinc-400">Reintegros pendientes</dt>
                 <dd className={toNumber(p.reimbursements_due) > 0 ? "text-amber-300" : "text-zinc-500"}>
                   <Amount value={p.reimbursements_due} currency={p.currency} />
@@ -66,17 +98,36 @@ export default async function PartnersPage() {
                   <Amount value={p.contributions} currency={p.currency} />
                 </dd>
               </div>
+              <div className="flex justify-between py-2 font-medium">
+                <dt className="text-zinc-200">Total que Meraki le debe</dt>
+                <dd className={toNumber(dueFor(p)?.total_due) > 0 ? "text-amber-300" : "text-zinc-400"}>
+                  <Amount value={dueFor(p)?.total_due} currency={p.currency} />
+                </dd>
+              </div>
             </dl>
-            {toNumber(p.reimbursements_due) > 0 ? (
-              <Link href="/movimientos/nuevo?tipo=reintegro" className="mt-3 block text-sm text-emerald-400">
-                Registrar reintegro ›
-              </Link>
-            ) : null}
+            <div className="mt-3 flex flex-col gap-1 text-sm">
+              {toNumber(dueFor(p)?.salaries_due) > 0 || toNumber(dueFor(p)?.extras_due) > 0 ? (
+                <Link href={`/compromisos?tipo=${toNumber(dueFor(p)?.salaries_due) > 0 ? "sueldo" : "adicional_rodaje"}`} className="text-emerald-400">
+                  Pagar sueldo o adicional ›
+                </Link>
+              ) : null}
+              {toNumber(p.reimbursements_due) > 0 ? (
+                <Link href="/movimientos/nuevo?tipo=reintegro" className="text-emerald-400">
+                  Registrar reintegro ›
+                </Link>
+              ) : null}
+              {toNumber(p.loans_due) > 0 ? (
+                <Link href="/movimientos/nuevo?tipo=devolucion" className="text-emerald-400">
+                  Devolver préstamo ›
+                </Link>
+              ) : null}
+            </div>
           </Card>
         ))}
       </div>
       <p className="mt-4 text-xs text-zinc-500">
-        Sueldos, adicionales por rodaje y otras obligaciones con los socios se suman en la Etapa 3.
+        Sueldos en <Link href="/sueldos" className="text-emerald-400">Sueldos</Link>, adicionales en{" "}
+        <Link href="/rodajes" className="text-emerald-400">Rodajes</Link>. Los fondos en custodia son de Meraki, no del socio.
       </p>
     </>
   );
