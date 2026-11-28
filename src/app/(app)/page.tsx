@@ -1,0 +1,200 @@
+import Link from "next/link";
+import { OperationList } from "@/components/operation-list";
+import { Amount, ButtonLink, Card, CardTitle, EmptyState, Notice, PageHeader } from "@/components/ui";
+import { getMasterData, getSession } from "@/lib/data";
+import { date, money, rate, todayAR, toNumber, type Currency } from "@/lib/format";
+import type { AccountBalance, ExchangeRate, Operation, PartnerPosition } from "@/lib/types";
+
+export default async function HomePage() {
+  const { supabase } = await getSession();
+  const { accounts, partners } = await getMasterData();
+
+  const today = todayAR();
+  const monthStart = `${today.slice(0, 7)}-01`;
+
+  const [balancesRes, positionsRes, recentRes, monthRes, pendingRes, rateRes] = await Promise.all([
+    supabase.from("v_account_balances").select("*").order("partner_name"),
+    supabase.from("v_partner_positions").select("*").order("name"),
+    supabase.from("operations").select("*").order("effective_date", { ascending: false }).order("number", { ascending: false }).limit(8),
+    supabase
+      .from("operations")
+      .select("kind, amount, currency, fee_amount")
+      .eq("status", "confirmado")
+      .in("kind", ["ingreso", "egreso", "gasto_bolsillo", "transferencia", "cambio_moneda"])
+      .gte("effective_date", monthStart)
+      .lte("effective_date", today),
+    supabase.from("operations").select("id", { count: "exact", head: true }).in("status", ["borrador", "pendiente"]),
+    supabase.from("v_last_exchange_rate").select("*").maybeSingle(),
+  ]);
+
+  const balances = (balancesRes.data ?? []) as AccountBalance[];
+  const positions = (positionsRes.data ?? []) as PartnerPosition[];
+  const recent = (recentRes.data ?? []) as Operation[];
+  const monthOps = (monthRes.data ?? []) as Pick<Operation, "kind" | "amount" | "currency" | "fee_amount">[];
+  const lastRate = rateRes.data as ExchangeRate | null;
+
+  const by = (cur: Currency) => {
+    const cash = balances.filter((b) => b.currency === cur).reduce((s, b) => s + toNumber(b.balance), 0);
+    const pos = positions.filter((p) => p.currency === cur);
+    const commitments = pos.reduce((s, p) => s + toNumber(p.reimbursements_due) + toNumber(p.loans_due), 0);
+    const ops = monthOps.filter((o) => o.currency === cur);
+    const income = ops.filter((o) => o.kind === "ingreso").reduce((s, o) => s + toNumber(o.amount), 0);
+    const expenses = ops
+      .filter((o) => o.kind === "egreso" || o.kind === "gasto_bolsillo")
+      .reduce((s, o) => s + toNumber(o.amount), 0) + ops.reduce((s, o) => s + toNumber(o.fee_amount), 0);
+    return { cash, commitments, available: cash - commitments, income, expenses };
+  };
+  const ars = by("ARS");
+  const usd = by("USD");
+  const hasUsd = balances.some((b) => b.currency === "USD");
+  const usdInArs = lastRate ? usd.cash * toNumber(lastRate.exchange_rate) : null;
+
+  const diffs = balances.filter((b) => b.last_difference !== null && toNumber(b.last_difference) !== 0);
+  const neverReconciled = balances.filter((b) => b.active && !b.last_reconciled_on);
+  const pendingCount = pendingRes.count ?? 0;
+
+  if (accounts.length === 0) {
+    return (
+      <>
+        <PageHeader title="Inicio" />
+        <Card>
+          <EmptyState action={<ButtonLink href="/configuracion">Ir a configuración</ButtonLink>}>
+            Todavía no hay cuentas. Creá las cuentas bancarias de cada socio y después cargá los saldos iniciales.
+          </EmptyState>
+        </Card>
+      </>
+    );
+  }
+
+  return (
+    <>
+      <PageHeader title="Inicio" subtitle={`Al ${date(today)}`} />
+
+      <div className="mb-4 grid grid-cols-1 gap-3 md:grid-cols-3">
+        <Card className="p-4 md:col-span-1">
+          <p className="text-xs uppercase tracking-wider text-zinc-400">Caja en pesos</p>
+          <Amount value={ars.cash} className="mt-1 block text-3xl font-semibold text-zinc-50" />
+          {hasUsd ? (
+            <>
+              <p className="mt-3 text-xs uppercase tracking-wider text-zinc-400">Caja en dólares</p>
+              <Amount value={usd.cash} currency="USD" className="mt-1 block text-2xl font-semibold text-zinc-50" />
+              <p className="mt-1 text-xs text-zinc-500">
+                {usdInArs !== null && lastRate ? (
+                  <>
+                    ≈ {money(usdInArs)} al TC del último cambio ({rate(lastRate.exchange_rate)}, {date(lastRate.effective_date)})
+                  </>
+                ) : (
+                  "Sin cambio registrado todavía: no se estima equivalente en pesos."
+                )}
+              </p>
+            </>
+          ) : (
+            <p className="mt-1 text-xs text-zinc-500">Suma de movimientos confirmados</p>
+          )}
+        </Card>
+        <div className="grid grid-cols-2 gap-3 md:col-span-2">
+          <Card className="p-4">
+            <p className="text-xs uppercase tracking-wider text-zinc-400">Compromisos</p>
+            <Amount value={ars.commitments} className="mt-1 block text-lg font-semibold text-amber-300" />
+            {usd.commitments ? <Amount value={usd.commitments} currency="USD" className="block text-sm text-amber-300" /> : null}
+            <p className="mt-1 text-xs text-zinc-500">Reintegros y préstamos de socios</p>
+          </Card>
+          <Card className="p-4">
+            <p className="text-xs uppercase tracking-wider text-zinc-400">Disponible en pesos</p>
+            <Amount value={ars.available} className="mt-1 block text-lg font-semibold text-emerald-300" />
+            <p className="mt-1 text-xs text-zinc-500">Caja ARS − compromisos ARS</p>
+          </Card>
+          <Card className="p-4">
+            <p className="text-xs uppercase tracking-wider text-zinc-400">Ingresos del mes</p>
+            <Amount value={ars.income} className="mt-1 block text-lg font-semibold" />
+            {usd.income ? <Amount value={usd.income} currency="USD" className="block text-sm text-zinc-300" /> : null}
+          </Card>
+          <Card className="p-4">
+            <p className="text-xs uppercase tracking-wider text-zinc-400">Gastos del mes</p>
+            <Amount value={ars.expenses} className="mt-1 block text-lg font-semibold" />
+            {usd.expenses ? <Amount value={usd.expenses} currency="USD" className="block text-sm text-zinc-300" /> : null}
+            <p className="mt-1 text-xs text-zinc-500">Incluye comisiones</p>
+          </Card>
+        </div>
+      </div>
+
+      {diffs.length > 0 || pendingCount > 0 || neverReconciled.length > 0 ? (
+        <div className="mb-4 flex flex-col gap-2">
+          {diffs.map((b) => (
+            <Link key={b.account_id} href={`/cuentas/${b.account_id}`}>
+              <Notice tone="warn">
+                Diferencia de conciliación en <strong>{b.account_name}</strong>: el banco informó{" "}
+                <Amount value={b.last_bank_balance} currency={b.currency} /> al {date(b.last_reconciled_on)} (diferencia{" "}
+                <Amount value={b.last_difference} currency={b.currency} />).
+              </Notice>
+            </Link>
+          ))}
+          {pendingCount > 0 ? (
+            <Link href="/movimientos?estado=pendientes">
+              <Notice>Hay {pendingCount} movimiento(s) en borrador o pendientes de confirmar.</Notice>
+            </Link>
+          ) : null}
+          {neverReconciled.length > 0 ? (
+            <Notice>
+              Sin conciliar todavía: {neverReconciled.map((b) => b.account_name).join(", ")}.
+            </Notice>
+          ) : null}
+        </div>
+      ) : null}
+
+      <div className="grid grid-cols-1 gap-4 md:grid-cols-2">
+        <Card>
+          <CardTitle action={<Link href="/socios" className="text-xs text-zinc-400 hover:text-zinc-100">Ver socios</Link>}>
+            Por socio
+          </CardTitle>
+          <ul className="divide-y divide-zinc-800/80">
+            {positions
+              .filter((p) => p.currency === "ARS" || toNumber(p.custody_balance) !== 0 || toNumber(p.reimbursements_due) !== 0)
+              .filter((p) => p.active || toNumber(p.custody_balance) !== 0)
+              .map((p) => (
+                <li key={`${p.partner_id}-${p.currency}`} className="flex items-center justify-between px-4 py-3">
+                  <div>
+                    <p className="text-sm text-zinc-100">
+                      {p.name} {p.currency === "USD" ? <span className="text-xs text-zinc-500">USD</span> : null}
+                    </p>
+                    {toNumber(p.reimbursements_due) > 0 ? (
+                      <p className="text-xs text-amber-300/80">
+                        Meraki le debe <Amount value={p.reimbursements_due} currency={p.currency} /> de reintegros
+                      </p>
+                    ) : null}
+                  </div>
+                  <Amount value={p.custody_balance} currency={p.currency} className="text-sm font-medium" />
+                </li>
+              ))}
+          </ul>
+          <ul className="divide-y divide-zinc-800/80 border-t border-zinc-800/80">
+            {balances.map((b) => (
+              <li key={b.account_id}>
+                <Link href={`/cuentas/${b.account_id}`} className="flex items-center justify-between px-4 py-2.5 hover:bg-zinc-800/40">
+                  <span className="truncate text-xs text-zinc-400">
+                    {b.account_name}
+                    {b.bank ? ` · ${b.bank}` : ""}
+                  </span>
+                  <Amount value={b.balance} currency={b.currency} className="text-xs text-zinc-300" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </Card>
+
+        <Card>
+          <CardTitle action={<Link href="/movimientos" className="text-xs text-zinc-400 hover:text-zinc-100">Ver todos</Link>}>
+            Movimientos recientes
+          </CardTitle>
+          {recent.length === 0 ? (
+            <EmptyState action={<ButtonLink href="/apertura">Cargar saldos iniciales</ButtonLink>}>
+              Todavía no hay movimientos.
+            </EmptyState>
+          ) : (
+            <OperationList operations={recent} accounts={accounts} partners={partners} />
+          )}
+        </Card>
+      </div>
+    </>
+  );
+}
