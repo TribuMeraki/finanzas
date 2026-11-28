@@ -12,6 +12,8 @@ export const KIND_LABEL: Record<OperationKind, string> = {
   devolucion_prestamo: "Devolución de préstamo",
   cambio_moneda: "Cambio de moneda",
   ajuste_conciliacion: "Ajuste de conciliación",
+  factura: "Factura emitida",
+  cobro: "Cobro de factura",
   reversion: "Reversión",
 };
 
@@ -22,7 +24,7 @@ export const STATUS_LABEL: Record<OperationStatus, string> = {
   anulado: "Anulado",
 };
 
-export type Field = "from" | "to" | "partner" | "category" | "counterparty" | "currency" | "fee" | "amount_to";
+export type Field = "from" | "to" | "partner" | "category" | "counterparty" | "currency" | "fee" | "amount_to" | "project";
 
 export interface Shortcut {
   slug: string;
@@ -33,6 +35,8 @@ export interface Shortcut {
   categoryKind?: "ingreso" | "gasto";
   defaultCategory?: string;
   labels?: Partial<Record<Field, string>>;
+  /** Si está, el atajo lleva a otra pantalla (facturas y cobros). */
+  href?: string;
 }
 
 /** Atajos del botón "Registrar movimiento" (sección 9 del documento maestro). */
@@ -40,19 +44,25 @@ export const SHORTCUTS: Shortcut[] = [
   {
     slug: "cobro",
     title: "Recibí dinero de un cliente",
-    hint: "Cobro de factura o anticipo",
-    kind: "ingreso",
-    fields: ["to", "category", "counterparty"],
-    categoryKind: "ingreso",
-    defaultCategory: "Servicios audiovisuales",
-    labels: { to: "¿En qué cuenta entró?", counterparty: "Cliente" },
+    hint: "Cobro total o parcial de una factura",
+    kind: "cobro",
+    fields: [],
+    href: "/facturas?estado=pendientes",
+  },
+  {
+    slug: "factura",
+    title: "Emití una factura",
+    hint: "No mueve la caja: queda por cobrar",
+    kind: "factura",
+    fields: [],
+    href: "/facturas/nueva",
   },
   {
     slug: "proveedor",
     title: "Pagué un proveedor",
     hint: "Desde la cuenta de un socio",
     kind: "egreso",
-    fields: ["from", "category", "counterparty"],
+    fields: ["from", "category", "counterparty", "project"],
     categoryKind: "gasto",
     defaultCategory: "Costos de producción",
     labels: { from: "¿Desde qué cuenta?", counterparty: "Proveedor" },
@@ -62,7 +72,7 @@ export const SHORTCUTS: Shortcut[] = [
     title: "Registré un gasto",
     hint: "Servicios, software, impuestos…",
     kind: "egreso",
-    fields: ["from", "category", "counterparty"],
+    fields: ["from", "category", "counterparty", "project"],
     categoryKind: "gasto",
     defaultCategory: "Gastos operativos",
     labels: { from: "¿Desde qué cuenta?", counterparty: "Proveedor o servicio (opcional)" },
@@ -72,7 +82,7 @@ export const SHORTCUTS: Shortcut[] = [
     title: "Pagué con dinero propio",
     hint: "Meraki te lo debe reintegrar",
     kind: "gasto_bolsillo",
-    fields: ["partner", "currency", "category", "counterparty"],
+    fields: ["partner", "currency", "category", "counterparty", "project"],
     categoryKind: "gasto",
     defaultCategory: "Costos de producción",
     labels: { partner: "¿Quién lo pagó?", counterparty: "Proveedor (opcional)" },
@@ -118,6 +128,16 @@ export const SHORTCUTS: Shortcut[] = [
     labels: { partner: "¿Quién aporta?", to: "¿En qué cuenta entra?" },
   },
   {
+    slug: "ingreso",
+    title: "Otro ingreso (sin factura)",
+    hint: "Intereses, ventas de equipo, otros",
+    kind: "ingreso",
+    fields: ["to", "category", "counterparty"],
+    categoryKind: "ingreso",
+    defaultCategory: "Otros ingresos",
+    labels: { to: "¿En qué cuenta entró?", counterparty: "De quién (opcional)" },
+  },
+  {
     slug: "devolucion",
     title: "Devolución de préstamo",
     hint: "Meraki le devuelve a un socio",
@@ -129,7 +149,7 @@ export const SHORTCUTS: Shortcut[] = [
 
 /** Efecto de una operación sobre la caja consolidada: +1 entra, -1 sale, 0 neutro. */
 export function cashDirection(kind: OperationKind, from: string | null, to: string | null): -1 | 0 | 1 {
-  if (kind === "transferencia" || kind === "gasto_bolsillo" || kind === "cambio_moneda") return 0;
+  if (kind === "transferencia" || kind === "gasto_bolsillo" || kind === "cambio_moneda" || kind === "factura") return 0;
   if (to && !from) return 1;
   if (from && !to) return -1;
   return 0;

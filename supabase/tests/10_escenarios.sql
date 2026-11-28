@@ -224,4 +224,4 @@ do $$ begin
   assert (select count(*) from public.v_account_balances) = 0;
 end $$;
 reset role;
-select 'OK: todos los escenarios pasaron' as resultado;
+select 'OK: escenarios de Etapa 1' as resultado;

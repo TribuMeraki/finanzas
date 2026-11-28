@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { z } from "zod";
 import { parseAmount } from "@/lib/format";
+import { findOrCreateByName } from "@/lib/master";
 import { createClient } from "@/lib/supabase/server";
 
 export type FormState = { error?: string; ok?: string };
@@ -56,6 +57,7 @@ const operationSchema = z.object({
   partner_id: optionalUuid,
   category_id: optionalUuid,
   counterparty: z.string().trim().max(200).optional(),
+  project_id: optionalUuid,
   status: z.enum(["confirmado", "pendiente", "borrador"]),
   currency: z.enum(["ARS", "USD"]),
   amount_to: z.union([amount, z.undefined()]),
@@ -84,6 +86,7 @@ export async function createOperation(_prev: FormState, formData: FormData): Pro
     partner_id: field(formData, "partner_id"),
     category_id: field(formData, "category_id"),
     counterparty: field(formData, "counterparty"),
+    project_id: field(formData, "project_id"),
     status: field(formData, "status") ?? "confirmado",
     currency: field(formData, "currency") ?? "ARS",
     amount_to: field(formData, "amount_to"),
@@ -94,6 +97,14 @@ export async function createOperation(_prev: FormState, formData: FormData): Pro
   if (d.kind === "cambio_moneda" && !d.amount_to) return { error: "Indicá cuánto se recibió en la cuenta destino." };
 
   const supabase = await createClient();
+  const isCost = d.kind === "egreso" || d.kind === "gasto_bolsillo";
+  // El proveedor se registra (o se reutiliza) a partir de la contraparte de un gasto.
+  let vendorId: string | null = null;
+  if (isCost && d.counterparty && d.counterparty.length >= 2) {
+    const v = await findOrCreateByName(supabase, "vendors", d.counterparty);
+    if (v.error) return { error: friendly(v.error) };
+    vendorId = v.id;
+  }
   const { data, error } = await supabase.rpc("create_operation", {
     p_kind: d.kind,
     p_effective_date: d.effective_date,
@@ -108,6 +119,8 @@ export async function createOperation(_prev: FormState, formData: FormData): Pro
     p_currency: d.currency,
     p_amount_to: d.kind === "cambio_moneda" ? d.amount_to : null,
     p_fee_amount: d.kind === "cambio_moneda" || d.kind === "transferencia" ? d.fee_amount : null,
+    p_project_id: isCost ? d.project_id : null,
+    p_vendor_id: vendorId,
   });
   if (error) return { error: friendly(error.message) };
 
@@ -206,6 +219,8 @@ export async function saveOpening(_prev: FormState, formData: FormData): Promise
       p_currency: "ARS",
       p_amount_to: null,
       p_fee_amount: null,
+      p_project_id: null,
+      p_vendor_id: null,
     });
     if (error) {
       revalidatePath("/", "layout");

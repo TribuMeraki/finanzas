@@ -21,6 +21,10 @@ export function describeFlow(op: Operation, accounts: Map<string, Account>, part
     case "aporte":
     case "prestamo_recibido":
       return `${partner} → ${to}`;
+    case "factura":
+      return `Emitió ${partner} · no mueve caja`;
+    case "cobro":
+      return `${op.counterparty ?? "Cliente"} → ${to}`;
     default:
       return from && to ? `${from} → ${to}` : (to ?? from ?? "");
   }
@@ -53,7 +57,11 @@ export function OperationList({
               </div>
               <div className="flex shrink-0 flex-col items-end gap-1">
                 <Amount
-                  value={dir === 0 ? Number(op.amount) : dir * Number(op.amount)}
+                  value={
+                    // En un cobro entra a la caja el neto (bruto − lo que descontó el banco).
+                    (dir === 0 ? 1 : dir) *
+                    (op.kind === "cobro" ? Number(op.amount) - Number(op.fee_amount ?? 0) : Number(op.amount))
+                  }
                   signed={dir !== 0}
                   currency={op.currency}
                   className={`text-sm font-medium ${muted ? "opacity-50" : ""}`}

@@ -17,6 +17,11 @@ const TABLE_LABEL: Record<string, string> = {
   settings: "Configuración",
   reconciliations: "Conciliación",
   attachments: "Comprobante",
+  projects: "Proyecto",
+  budgets: "Presupuesto",
+  invoices: "Factura",
+  clients: "Cliente",
+  vendors: "Proveedor",
 };
 const ACTION_LABEL: Record<string, string> = { insert: "alta", update: "cambio", delete: "baja" };
 
@@ -29,12 +34,20 @@ function summary(a: AuditEntry): string {
   }
   if (a.table_name === "attachments") return String(d.file_name ?? "");
   if (a.table_name === "settings") return String(d.key ?? "");
+  if (a.table_name === "invoices") return `Factura ${d.number ?? ""}`;
+  if (a.table_name === "budgets") return `Versión ${d.version ?? ""} · ${d.status ?? ""}`;
   if (a.table_name === "reconciliations") return `Saldo banco ${d.bank_balance} al ${d.as_of}`;
   return String(d.name ?? d.email ?? a.record_id ?? "");
 }
 
 function link(a: AuditEntry): string | null {
   if (a.table_name === "operations") return `/movimientos/${a.record_id}`;
+  if (a.table_name === "projects") return `/proyectos/${a.record_id}`;
+  if (a.table_name === "invoices") return `/facturas/${a.record_id}`;
+  if (a.table_name === "budgets") {
+    const d = (a.new_data ?? a.old_data ?? {}) as Record<string, string>;
+    return d.project_id ? `/proyectos/${d.project_id}?tab=presupuesto` : null;
+  }
   if (a.table_name === "attachments" || a.table_name === "reconciliations") {
     const d = (a.new_data ?? a.old_data ?? {}) as Record<string, string>;
     if (d.operation_id) return `/movimientos/${d.operation_id}`;
