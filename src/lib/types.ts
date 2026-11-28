@@ -12,6 +12,8 @@ export type OperationKind =
   | "ajuste_conciliacion"
   | "factura"
   | "cobro"
+  | "remuneracion"
+  | "pago_remuneracion"
   | "reversion";
 
 export type OperationStatus = "borrador" | "pendiente" | "confirmado" | "anulado";
@@ -69,6 +71,8 @@ export interface Operation {
   project_id: string | null;
   vendor_id: string | null;
   invoice_id: string | null;
+  obligation_id: string | null;
+  is_advance: boolean;
   void_reason: string | null;
   created_by: string;
   created_at: string;
@@ -271,4 +275,142 @@ export interface ProjectCost {
   bank_fees: string | null;
   total: string;
   operations: number;
+}
+
+// ---------------------------------------------------------------------
+// Etapa 3: compromisos
+// ---------------------------------------------------------------------
+export type ObligationKind = "sueldo" | "adicional_rodaje" | "gasto_recurrente" | "cuota" | "proveedor";
+export type ObligationState = "anulado" | "a_definir" | "pagado" | "vencido" | "parcial" | "pendiente";
+export type Frequency = "mensual" | "bimestral" | "trimestral" | "semestral" | "anual";
+
+export interface ObligationView {
+  id: string;
+  number: number;
+  kind: ObligationKind;
+  description: string;
+  partner_id: string | null;
+  vendor_id: string | null;
+  project_id: string | null;
+  category_id: string;
+  currency: Currency;
+  amount: string | null;
+  estimated: boolean;
+  period: string | null;
+  due_date: string | null;
+  accrual_operation_id: string | null;
+  recurring_expense_id: string | null;
+  equipment_id: string | null;
+  installment_no: number | null;
+  shoot_day_id: string | null;
+  default_account_id: string | null;
+  notes: string | null;
+  created_by: string | null;
+  created_at: string;
+  voided_at: string | null;
+  void_reason: string | null;
+  partner_name: string | null;
+  vendor_name: string | null;
+  project_name: string | null;
+  category_name: string;
+  equipment_name: string | null;
+  equipment_installments: number | null;
+  paid: string;
+  advances: string;
+  payments: number;
+  last_paid_on: string | null;
+  pending: string;
+  overpaid: string;
+  state: ObligationState;
+}
+
+export interface CommitmentSummary {
+  kind: ObligationKind | "reintegro" | "prestamo";
+  currency: Currency;
+  pending: string;
+  due_30d: string;
+  items: number;
+  overdue: number;
+}
+
+export interface PartnerDues {
+  partner_id: string;
+  name: string;
+  currency: Currency;
+  salaries_due: string;
+  salaries_overpaid: string;
+  advances_unassigned: string;
+  extras_due: string;
+  reimbursements_due: string;
+  loans_due: string;
+  total_due: string;
+}
+
+export interface RecurringExpense {
+  id: string;
+  name: string;
+  category_id: string;
+  vendor_id: string | null;
+  partner_id: string | null;
+  currency: Currency;
+  amount: string;
+  variable: boolean;
+  frequency: Frequency;
+  start_date: string;
+  end_date: string | null;
+  default_account_id: string | null;
+  notes: string | null;
+  active: boolean;
+}
+
+export interface EquipmentView {
+  id: string;
+  name: string;
+  partner_id: string | null;
+  vendor_id: string | null;
+  category_id: string;
+  purchase_date: string;
+  total_amount: string;
+  currency: Currency;
+  installments: number;
+  notes: string | null;
+  partner_name: string | null;
+  vendor_name: string | null;
+  installments_total: string;
+  paid: string;
+  pending: string;
+  installments_paid: number;
+  next_due_date: string | null;
+}
+
+export interface ShootDayView {
+  id: string;
+  project_id: string;
+  partner_id: string;
+  shoot_date: string;
+  end_date: string | null;
+  rate: string;
+  currency: Currency;
+  criterion: "por_jornada" | "por_rodaje" | null;
+  status: "pendiente" | "confirmada" | "anulada";
+  notes: string | null;
+  obligation_id: string | null;
+  created_by: string;
+  created_at: string;
+  void_reason: string | null;
+  project_name: string;
+  partner_name: string;
+  days: number;
+  obligation_number: number | null;
+  extra_amount: string | null;
+  paid: string | null;
+  pending: string | null;
+  obligation_state: ObligationState | null;
+}
+
+export interface ShootConfig {
+  beneficiario: string | null;
+  importe: string | number | null;
+  moneda: Currency;
+  criterio: "por_jornada" | "por_rodaje" | null;
 }

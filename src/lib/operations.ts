@@ -14,6 +14,8 @@ export const KIND_LABEL: Record<OperationKind, string> = {
   ajuste_conciliacion: "Ajuste de conciliación",
   factura: "Factura emitida",
   cobro: "Cobro de factura",
+  remuneracion: "Sueldo o adicional generado",
+  pago_remuneracion: "Pago de sueldo o adicional",
   reversion: "Reversión",
 };
 
@@ -56,6 +58,30 @@ export const SHORTCUTS: Shortcut[] = [
     kind: "factura",
     fields: [],
     href: "/facturas/nueva",
+  },
+  {
+    slug: "sueldo",
+    title: "Pagué un sueldo o adelanto",
+    hint: "Total, parcial o adelanto a un socio",
+    kind: "pago_remuneracion",
+    fields: [],
+    href: "/sueldos",
+  },
+  {
+    slug: "compromiso",
+    title: "Pagué una cuota, servicio o vencimiento",
+    hint: "Cuotas, gastos recurrentes, proveedores con fecha",
+    kind: "egreso",
+    fields: [],
+    href: "/compromisos",
+  },
+  {
+    slug: "rodaje",
+    title: "Hubo un rodaje con adicional",
+    hint: "Registra la jornada y genera el adicional",
+    kind: "remuneracion",
+    fields: [],
+    href: "/rodajes",
   },
   {
     slug: "proveedor",
@@ -149,7 +175,7 @@ export const SHORTCUTS: Shortcut[] = [
 
 /** Efecto de una operación sobre la caja consolidada: +1 entra, -1 sale, 0 neutro. */
 export function cashDirection(kind: OperationKind, from: string | null, to: string | null): -1 | 0 | 1 {
-  if (kind === "transferencia" || kind === "gasto_bolsillo" || kind === "cambio_moneda" || kind === "factura") return 0;
+  if (kind === "transferencia" || kind === "gasto_bolsillo" || kind === "cambio_moneda" || kind === "factura" || kind === "remuneracion") return 0;
   if (to && !from) return 1;
   if (from && !to) return -1;
   return 0;

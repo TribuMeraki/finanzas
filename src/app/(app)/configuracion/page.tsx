@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { ActionForm } from "@/components/action-form";
 import { ConfirmForm } from "@/components/confirm";
 import { Card, CardTitle, inputClass, Label, Notice, PageHeader } from "@/components/ui";
+import { CRITERION_LABEL, getShootConfig } from "@/lib/commitments";
 import { getMasterData, getPermissions, getSession, getStartDate } from "@/lib/data";
 import { rate } from "@/lib/format";
 import type { Member } from "@/lib/types";
@@ -16,6 +17,7 @@ import {
   updatePermissions,
   updateStartDate,
 } from "../actions";
+import { saveShootConfig } from "../compromisos/actions";
 
 export const metadata: Metadata = { title: "Configuración" };
 
@@ -24,13 +26,21 @@ const PERMISSION_LABELS: [string, string][] = [
   ["anular_confirmados", "Anular movimientos confirmados (con reversión)"],
   ["ajustar_conciliacion", "Registrar ajustes de conciliación"],
   ["ver_auditoria", "Ver el historial de auditoría"],
+  ["gestionar_sueldos", "Cargar y corregir sueldos acordados"],
+  ["configurar_adicional", "Configurar el adicional por rodaje y confirmar jornadas"],
 ];
 
 const smallSelect = "h-10 rounded-xl border border-zinc-800 bg-zinc-950 px-2 text-sm text-zinc-200";
 
 export default async function SettingsPage() {
   const { supabase, user } = await getSession();
-  const [{ partners, accounts, categories }, perms, startDate] = await Promise.all([getMasterData(), getPermissions(), getStartDate()]);
+  const [{ partners, accounts, categories }, perms, startDate, shootCfg] = await Promise.all([
+    getMasterData(),
+    getPermissions(),
+    getStartDate(),
+    getShootConfig(),
+  ]);
+  const canShoot = perms.can("configurar_adicional");
   const isAdmin = perms.isAdmin;
 
   const [membersRes, invitesRes] = await Promise.all([
@@ -269,8 +279,64 @@ export default async function SettingsPage() {
               </ActionForm>
             ) : null}
             <Notice>
-              Sueldos de cada socio y adicional de Maru por rodaje: se configuran en la Etapa 3. No hay importes asumidos.
+              Los sueldos se acuerdan por socio y por mes en <a href="/sueldos" className="text-emerald-400">Sueldos</a>. No hay
+              importes asumidos.
             </Notice>
+          </div>
+        </Card>
+
+        <Card>
+          <CardTitle>Adicional por rodaje</CardTitle>
+          <div className="px-4 pb-4">
+            {canShoot ? (
+              <ActionForm action={saveShootConfig} submitLabel="Guardar adicional" confirmMessage="¿Cambiar el adicional por rodaje?">
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <Label htmlFor="sc_ben">Lo cobra</Label>
+                    <select id="sc_ben" name="beneficiario" defaultValue={shootCfg.beneficiario ?? ""} className={inputClass}>
+                      <option value="">Sin definir</option>
+                      {partners.map((p) => (
+                        <option key={p.id} value={p.id}>
+                          {p.name}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <Label htmlFor="sc_cur">Moneda</Label>
+                    <select id="sc_cur" name="moneda" defaultValue={shootCfg.moneda} className={inputClass}>
+                      <option value="ARS">ARS</option>
+                      <option value="USD">USD</option>
+                    </select>
+                  </div>
+                </div>
+                <div>
+                  <Label htmlFor="sc_amount">Importe fijo</Label>
+                  <input
+                    id="sc_amount"
+                    name="importe"
+                    inputMode="decimal"
+                    placeholder="Sin configurar"
+                    defaultValue={shootCfg.importe != null ? String(shootCfg.importe).replace(".", ",") : ""}
+                    className={inputClass}
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="sc_crit">Rodajes de varios días</Label>
+                  <select id="sc_crit" name="criterio" defaultValue={shootCfg.criterio ?? ""} className={inputClass}>
+                    <option value="">Sin definir (cada día se carga por separado)</option>
+                    <option value="por_jornada">{CRITERION_LABEL.por_jornada}</option>
+                    <option value="por_rodaje">{CRITERION_LABEL.por_rodaje}</option>
+                  </select>
+                </div>
+                <p className="text-xs text-zinc-500">Un cambio rige para los rodajes que se carguen desde ahora; los ya cargados conservan su importe.</p>
+              </ActionForm>
+            ) : (
+              <p className="text-sm text-zinc-300">
+                {shootCfg.importe != null ? `${shootCfg.moneda} ${shootCfg.importe} por rodaje` : "Importe sin configurar"} ·{" "}
+                {shootCfg.criterio ? CRITERION_LABEL[shootCfg.criterio] : "criterio para varios días sin definir"}
+              </p>
+            )}
           </div>
         </Card>
       </div>

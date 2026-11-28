@@ -18,6 +18,11 @@ const I = {
   plus: <path d="M12 5v14M5 12h14" />,
   folder: <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />,
   receipt: <path d="M6 3h12v18l-3-2-3 2-3-2-3 2zM9 8h6M9 12h6M9 16h3" />,
+  calendar: <path d="M8 2v4m8-4v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2" />,
+  wallet: <path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3M21 9h-5a3 3 0 0 0 0 6h5z" />,
+  film: <path d="M4 4h16v16H4zM8 4v16m8-16v16M4 8h4m8 0h4M4 12h16M4 16h4m8 0h4" />,
+  repeat: <path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3" />,
+  laptop: <path d="M4 5h16v11H4zM2 19h20" />,
 };
 
 function Icon({ d, className = "h-5 w-5" }: { d: ReactNode; className?: string }) {
@@ -33,8 +38,15 @@ const MAIN: Item[] = [
   { href: "/proyectos", label: "Proyectos", icon: I.folder },
   { href: "/movimientos", label: "Movimientos", icon: I.list },
   { href: "/facturas", label: "Facturas", icon: I.receipt },
+  { href: "/compromisos", label: "Compromisos", icon: I.calendar },
   { href: "/cuentas", label: "Cuentas", icon: I.bank },
   { href: "/socios", label: "Socios", icon: I.users },
+];
+const COMMITMENTS: Item[] = [
+  { href: "/sueldos", label: "Sueldos", icon: I.wallet },
+  { href: "/rodajes", label: "Rodajes", icon: I.film },
+  { href: "/recurrentes", label: "Gastos recurrentes", icon: I.repeat },
+  { href: "/equipamiento", label: "Equipamiento", icon: I.laptop },
 ];
 const SECONDARY: Item[] = [
   { href: "/apertura", label: "Apertura", icon: I.flag },
@@ -74,6 +86,8 @@ export function Sidebar({ who }: { who: string }) {
       </Link>
       <nav className="flex flex-col gap-1">{MAIN.map(link)}</nav>
       <div className="my-4 border-t border-zinc-900" />
+      <nav className="flex flex-col gap-1">{COMMITMENTS.map(link)}</nav>
+      <div className="my-4 border-t border-zinc-900" />
       <nav className="flex flex-col gap-1">{SECONDARY.map(link)}</nav>
       <div className="mt-auto px-3 text-xs text-zinc-500">
         <p className="truncate">{who}</p>
@@ -101,7 +115,8 @@ export function BottomNav() {
   );
   const moreActive =
     SECONDARY.some((s) => isActive(pathname, s.href)) ||
-    ["/socios", "/cuentas", "/facturas"].some((h) => pathname.startsWith(h)) ||
+    COMMITMENTS.some((s) => isActive(pathname, s.href)) ||
+    ["/socios", "/cuentas", "/facturas", "/compromisos"].some((h) => pathname.startsWith(h)) ||
     pathname === "/mas";
   return (
     <nav className="fixed inset-x-0 bottom-0 z-30 border-t border-zinc-900 bg-zinc-950/95 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden">
