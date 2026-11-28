@@ -93,7 +93,12 @@ export default async function OperationPage({
           ["Tipo de cambio", rate(op.exchange_rate)],
         ] as [string, React.ReactNode][])
       : []),
-    ...(toNumber(op.fee_amount) > 0
+    ...(toNumber(op.fee_amount) > 0 && (op.kind === "cobro" || (op.kind === "reversion" && op.invoice_id))
+      ? ([
+          ["Descontado por el banco", money(op.fee_amount, op.currency)],
+          ["Neto acreditado", money(toNumber(op.amount) - toNumber(op.fee_amount), op.currency)],
+        ] as [string, React.ReactNode][])
+      : toNumber(op.fee_amount) > 0
       ? ([
           ["Comisión", money(op.fee_amount, op.currency)],
           ["Total que salió", money(toNumber(op.amount) + toNumber(op.fee_amount), op.currency)],

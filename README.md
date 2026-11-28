@@ -39,6 +39,11 @@ Stack: Next.js (App Router) + TypeScript + Tailwind · Supabase (Auth, Postgres,
   emisor, número, fechas, importe, moneda del proyecto y el hito al que corresponde.
 - **Registrar un cobro sí**: asiento *Fondos de la cuenta receptora / Cuentas por cobrar*. Puede ser parcial; nunca supera
   el saldo de la factura; la cuenta debe ser de la misma moneda.
+- **Impuestos que descuenta el banco**: al registrar el cobro se indica lo descontado. La factura se cancela por el
+  importe bruto (no queda saldo falso), a la cuenta entra el neto y la diferencia es un gasto (categoría *Impuestos
+  bancarios* por defecto, elegible) que también se imputa como costo del proyecto.
+- **Cobros atrasados**: un saldo puede cobrarse en partes y meses después de la factura. Las facturas por cobrar muestran
+  los días de atraso (desde el vencimiento, o desde la emisión si no tiene) y la antigüedad del saldo por tramos.
 - **Saldos**: por facturar = presupuesto aprobado − facturado; por cobrar = facturado − cobrado (por proyecto, por cliente
   y en Inicio). Una factura no cobrada nunca aparece como dinero disponible.
 - **Costos**: los egresos y gastos de bolsillo pueden imputarse a un proyecto y a un proveedor (al cargarlos o después,

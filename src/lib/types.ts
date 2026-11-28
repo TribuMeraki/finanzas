@@ -253,7 +253,13 @@ export interface InvoiceView {
   voided: boolean;
   collected: string;
   outstanding: string;
+  bank_fees: string;
+  net_received: string;
   last_collected_on: string | null;
+  /** Días desde la emisión, si queda saldo. */
+  days_outstanding: number | null;
+  /** Días de atraso respecto del vencimiento (o de la emisión si no tiene), si queda saldo. */
+  days_overdue: number | null;
   state: InvoiceState;
 }
 
@@ -262,6 +268,7 @@ export interface ProjectCost {
   currency: Currency;
   paid: string | null;
   out_of_pocket: string | null;
+  bank_fees: string | null;
   total: string;
   operations: number;
 }

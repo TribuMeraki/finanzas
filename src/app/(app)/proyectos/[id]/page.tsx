@@ -205,6 +205,11 @@ function Summary({ p, budget, invoices, costs }: { p: ProjectSummary; budget: nu
                   , de los cuales <Amount value={same.out_of_pocket} currency={cur} /> los pagó un socio de su bolsillo (pendientes de reintegro)
                 </>
               ) : null}
+              {same && toNumber(same.bank_fees) > 0 ? (
+                <>
+                  , más <Amount value={same.bank_fees} currency={cur} /> que el banco descontó en impuestos al acreditar los cobros
+                </>
+              ) : null}
               . No incluye sueldos, adicionales por rodaje ni gastos generales de Meraki: todavía no se distribuyen por proyecto.
             </p>
             {other.length > 0 ? (
@@ -441,6 +446,11 @@ async function Costs({ p, costs }: { p: ProjectSummary; costs: ProjectCost[] }) 
                 <p className="mt-1 text-xs text-zinc-500">
                   Pagado desde la caja <Amount value={c.paid ?? 0} currency={c.currency} /> · de bolsillo{" "}
                   <Amount value={c.out_of_pocket ?? 0} currency={c.currency} />
+                  {toNumber(c.bank_fees) > 0 ? (
+                    <>
+                      {" "}· impuestos bancarios en cobros <Amount value={c.bank_fees} currency={c.currency} />
+                    </>
+                  ) : null}
                 </p>
               </li>
             ))}

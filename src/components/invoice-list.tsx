@@ -20,6 +20,11 @@ export function InvoiceList({ invoices, showProject = false }: { invoices: Invoi
                 {i.issuer_name} · {date(i.issue_date)}
                 {i.due_date ? ` · vence ${date(i.due_date)}` : ""}
               </p>
+              {i.days_overdue ? (
+                <p className={`mt-0.5 text-xs ${i.days_overdue > 30 ? "text-rose-300" : "text-amber-300/80"}`}>
+                  {i.days_overdue} día(s) de atraso{i.due_date ? "" : " desde la emisión"}
+                </p>
+              ) : null}
             </div>
             <div className="flex shrink-0 flex-col items-end gap-1">
               <Amount value={i.amount} currency={i.currency} className={`text-sm font-medium ${i.voided ? "opacity-50" : ""}`} />

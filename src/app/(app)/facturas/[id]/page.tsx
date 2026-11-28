@@ -20,7 +20,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
   if (!data) notFound();
   const inv = data as InvoiceView;
 
-  const [{ accounts, partners }, perms, startDate, opsRes] = await Promise.all([
+  const [{ accounts, partners, categories }, perms, startDate, opsRes] = await Promise.all([
     getMasterData(),
     getPermissions(),
     getStartDate(),
@@ -43,7 +43,21 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
     ["Corresponde a", inv.concept ?? "Otro concepto"],
     ...(inv.description ? ([["Nota", inv.description]] as [string, React.ReactNode][]) : []),
     ["Cobrado", <Amount key="c" value={inv.collected} currency={inv.currency} className="text-emerald-300" />],
+    ...(toNumber(inv.bank_fees) > 0
+      ? ([
+          ["Descontado por el banco", <Amount key="f" value={inv.bank_fees} currency={inv.currency} />],
+          ["Neto acreditado", <Amount key="n" value={inv.net_received} currency={inv.currency} />],
+        ] as [string, React.ReactNode][])
+      : []),
     ["Saldo por cobrar", <Amount key="o" value={inv.outstanding} currency={inv.currency} className={outstanding > 0 ? "text-amber-300" : ""} />],
+    ...(inv.days_outstanding !== null
+      ? ([
+          [
+            "Antigüedad",
+            `${inv.days_outstanding} día(s) desde la emisión${inv.days_overdue ? ` · ${inv.days_overdue} de atraso` : ""}`,
+          ],
+        ] as [string, React.ReactNode][])
+      : []),
   ];
 
   return (
@@ -102,6 +116,7 @@ export default async function InvoicePage({ params, searchParams }: { params: Pr
                   outstanding={outstanding}
                   accounts={accounts}
                   partners={partners}
+                  categories={categories}
                   defaultAccountId={ownAccounts[0]?.id ?? null}
                   today={todayAR()}
                   minDate={minDate}

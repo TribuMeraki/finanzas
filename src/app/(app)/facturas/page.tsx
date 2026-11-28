@@ -41,6 +41,24 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
   }
   const total = (cur: "ARS" | "USD") => [...byClient.values()].reduce((s, r) => s + r[cur], 0);
 
+  // Antigüedad del saldo pendiente (días de atraso desde el vencimiento, o desde la emisión si no tiene).
+  const BUCKETS = [
+    { label: "Al día", test: (d: number) => d === 0 },
+    { label: "1 a 30 días", test: (d: number) => d >= 1 && d <= 30 },
+    { label: "31 a 60 días", test: (d: number) => d >= 31 && d <= 60 },
+    { label: "61 a 90 días", test: (d: number) => d >= 61 && d <= 90 },
+    { label: "Más de 90 días", test: (d: number) => d > 90 },
+  ];
+  const aging = BUCKETS.map((b) => {
+    const rows = invoices.filter((i) => toNumber(i.outstanding) > 0 && b.test(i.days_overdue ?? 0));
+    return {
+      label: b.label,
+      count: rows.length,
+      ARS: rows.filter((i) => i.currency === "ARS").reduce((s, i) => s + toNumber(i.outstanding), 0),
+      USD: rows.filter((i) => i.currency === "USD").reduce((s, i) => s + toNumber(i.outstanding), 0),
+    };
+  });
+
   return (
     <>
       <PageHeader title="Facturas" subtitle="Emitidas por los socios y su cobranza" action={<ButtonLink href="/facturas/nueva">Nueva</ButtonLink>} />
@@ -77,7 +95,25 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
           )}
         </Card>
         {filter === "pendientes" && byClient.size > 0 ? (
-          <Card className="self-start">
+          <div className="flex flex-col gap-4 self-start">
+          <Card>
+            <CardTitle>Antigüedad del saldo</CardTitle>
+            <ul className="divide-y divide-zinc-800/80 text-sm">
+              {aging.map((a, idx) => (
+                <li key={a.label} className="flex justify-between gap-3 px-4 py-2.5">
+                  <span className={idx >= 2 && a.count ? "text-rose-300" : "text-zinc-300"}>
+                    {a.label} <span className="text-xs text-zinc-500">({a.count})</span>
+                  </span>
+                  <span className="flex flex-col items-end">
+                    {a.ARS || !a.USD ? <Amount value={a.ARS} /> : null}
+                    {a.USD ? <Amount value={a.USD} currency="USD" /> : null}
+                  </span>
+                </li>
+              ))}
+            </ul>
+            <p className="px-4 pt-1 pb-4 text-xs text-zinc-500">Atraso contado desde el vencimiento, o desde la emisión si la factura no tiene vencimiento.</p>
+          </Card>
+          <Card>
             <CardTitle>Por cobrar por cliente</CardTitle>
             <ul className="divide-y divide-zinc-800/80 text-sm">
               {[...byClient.values()]
@@ -100,6 +136,7 @@ export default async function InvoicesPage({ searchParams }: { searchParams: Pro
               </li>
             </ul>
           </Card>
+          </div>
         ) : null}
       </div>
     </>

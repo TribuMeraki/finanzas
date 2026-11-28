@@ -245,6 +245,59 @@ do $$ begin
          = 'apertura';
 end $$;
 
+
+-- Impuestos que descuenta el banco y saldo que llega meses después
+select t.as_user('maru@meraki.test');
+insert into public.projects (name, client_id, start_date)
+values ('Campaña redes', (select id from public.clients where name = 'Cliente X'), '2027-01-10');
+insert into public.budgets (project_id, amount, status) values (t.prj('Campaña redes'), 200000, 'aprobado');
+select public.create_invoice(t.prj('Campaña redes'), t.partner('Maru'), 'A-0001-00000010', '2027-01-10', 100000, '2027-01-20', 'Anticipo');
+select public.create_invoice(t.prj('Campaña redes'), t.partner('Maru'), 'A-0001-00000011', '2027-01-31', 100000, '2027-02-10', 'Saldo al finalizar');
+select t.save('maru1', t.bal('Maru Galicia'));
+select t.save('cxc1', t.cxc('ARS'));
+-- Anticipo: el banco descontó 1.200 de impuestos; la factura queda saldada y entra el neto
+select public.register_collection(t.inv('A-0001-00000010'), 100000, '2027-01-15', t.acc('Maru Galicia'), null, 1200);
+do $$ begin
+  assert t.bal('Maru Galicia') = t.get('maru1') + 98800, 'la caja no refleja el neto';
+  assert (select state from public.v_invoices where number = 'A-0001-00000010') = 'cobrada';
+  assert (select outstanding from public.v_invoices where number = 'A-0001-00000010') = 0;
+  assert (select bank_fees from public.v_invoices where number = 'A-0001-00000010') = 1200;
+  assert (select net_received from public.v_invoices where number = 'A-0001-00000010') = 98800;
+  assert t.cxc('ARS') = t.get('cxc1') - 100000;
+  assert (select balance from public.v_ledger_balances v join public.categories c on c.id = v.category_id
+           where c.name = 'Impuestos bancarios' and v.currency = 'ARS') = 1200;
+  assert (select bank_fees from public.v_project_costs where project_id = t.prj('Campaña redes') and currency = 'ARS') = 1200;
+  assert (select costs from public.v_projects where name = 'Campaña redes') = 1200;
+  begin perform public.register_collection(t.inv('A-0001-00000011'), 100, '2027-02-01', t.acc('Maru Galicia'), null, 100);
+        raise exception 'FALLO: descuento igual al cobro';
+  exception when raise_exception then if sqlerrm like 'FALLO%' then raise; end if; end;
+end $$;
+-- El saldo final llega en dos partes, la última en abril (meses después de la factura)
+select public.register_collection(t.inv('A-0001-00000011'), 40000, '2027-03-05', t.acc('Maru Galicia'));
+do $$ begin
+  assert (select state from public.v_invoices where number = 'A-0001-00000011') in ('vencida', 'parcial');
+  assert (select outstanding from public.v_invoices where number = 'A-0001-00000011') = 60000;
+  assert (select days_outstanding from public.v_invoices where number = 'A-0001-00000011')
+       = greatest((now() at time zone 'America/Argentina/Buenos_Aires')::date - date '2027-01-31', 0);
+  assert (select days_overdue from public.v_invoices where number = 'A-0001-00000011')
+       = greatest((now() at time zone 'America/Argentina/Buenos_Aires')::date - date '2027-02-10', 0);
+  assert (select days_overdue from public.v_invoices where number = 'A-0001-00000010') is null;
+end $$;
+select public.register_collection(t.inv('A-0001-00000011'), 60000, '2027-04-20', t.acc('Maru Galicia'), null, 700);
+do $$ begin
+  assert (select state from public.v_invoices where number = 'A-0001-00000011') = 'cobrada';
+  assert (select collected from public.v_projects where name = 'Campaña redes') = 200000;
+  assert (select to_collect from public.v_projects where name = 'Campaña redes') = 0;
+end $$;
+-- Anular un cobro con descuento revierte también el gasto
+select t.save('maru2', t.bal('Maru Galicia'));
+select public.void_operation((select id from public.operations where kind = 'cobro' and effective_date = '2027-04-20'), 'Prueba');
+do $$ begin
+  assert t.bal('Maru Galicia') = t.get('maru2') - 59300;
+  assert (select bank_fees from public.v_project_costs where project_id = t.prj('Campaña redes') and currency = 'ARS') = 1200;
+  assert (select outstanding from public.v_invoices where number = 'A-0001-00000011') = 60000;
+end $$;
+
 -- Libro mayor equilibrado; auditoría de las tablas nuevas
 do $$ begin
   assert not exists (select currency from public.journal_lines group by currency having sum(debit) <> sum(credit));

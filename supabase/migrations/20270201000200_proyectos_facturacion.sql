@@ -10,6 +10,10 @@
 --   * Registrar un cobro SÍ: Fondos de la cuenta receptora (debe) /
 --       Cuentas por cobrar (haber). La moneda del cobro es la de la
 --       factura y la de la cuenta (ARS o USD).
+--   * Si el banco descuenta impuestos al acreditar, el cobro se imputa
+--     por el importe BRUTO (la factura queda saldada) y lo descontado es
+--     un gasto aparte que sale de la misma cuenta (categoría elegible,
+--     por defecto "Impuestos bancarios"): la caja refleja el neto.
 --   * Facturas y cobros son operaciones del registro central: se anulan
 --     con reversión (sólo administración), nunca se borran ni editan.
 --   * Los costos de un proyecto son egresos y gastos de bolsillo con
@@ -147,6 +151,10 @@ create unique index ledger_accounts_singleton_uq
 insert into public.ledger_accounts (name, kind, role)
 values ('Cuentas por cobrar a clientes', 'activo', 'cuentas_por_cobrar');
 
+-- Categoría por defecto para lo que descuenta el banco al acreditar un cobro.
+insert into public.categories (name, kind) values ('Impuestos bancarios', 'gasto')
+on conflict (name, kind) do nothing;
+
 -- =====================================================================
 -- Validaciones de proyectos y presupuestos
 -- =====================================================================
@@ -261,8 +269,8 @@ begin
     end if;
   end if;
 
-  if coalesce(new.fee_amount, 0) > 0 and new.kind not in ('transferencia', 'cambio_moneda', 'reversion') then
-    raise exception 'Sólo transferencias y cambios de moneda llevan comisión';
+  if coalesce(new.fee_amount, 0) > 0 and new.kind not in ('transferencia', 'cambio_moneda', 'cobro', 'reversion') then
+    raise exception 'Sólo transferencias, cambios de moneda y cobros llevan comisión o impuestos descontados';
   end if;
 
   if new.kind <> 'reversion' then
@@ -327,6 +335,12 @@ begin
         raise exception 'Un cobro requiere la cuenta que recibió el dinero'; end if;
       if new.invoice_id is null or new.project_id is null then
         raise exception 'Un cobro debe estar ligado a una factura'; end if;
+      if coalesce(new.fee_amount, 0) > 0 then
+        if new.fee_amount >= new.amount then
+          raise exception 'Lo que descontó el banco debe ser menor al importe cobrado'; end if;
+        if cat_kind is distinct from 'gasto' then
+          raise exception 'Elegí la categoría de gasto para lo que descontó el banco'; end if;
+      end if;
     when 'reversion' then
       if new.reverses_id is null then
         raise exception 'Una reversión debe indicar la operación que revierte'; end if;
@@ -388,6 +402,26 @@ $$;
 -- =====================================================================
 -- Motor de asientos (reemplaza el de Etapa 1: agrega factura y cobro)
 -- =====================================================================
+-- Comisión o impuesto descontado: gasto aparte que sale de la cuenta.
+--   Transferencias y cambios: sale de la cuenta de origen → "Comisiones financieras".
+--   Cobros: lo descuenta el banco de la cuenta receptora → categoría de gasto del cobro.
+create or replace function public.post_fee(p_entry uuid, op public.operations) returns void
+language plpgsql security definer set search_path = public as $$
+begin
+  if coalesce(op.fee_amount, 0) > 0 then
+    if op.kind = 'cobro' then
+      insert into public.journal_lines (entry_id, ledger_account_id, currency, debit, credit) values
+        (p_entry, public.ledger_id('categoria', p_category => op.category_id), op.currency, op.fee_amount, 0),
+        (p_entry, public.ledger_id('fondos', p_account => op.to_account_id), op.currency, 0, op.fee_amount);
+    else
+      insert into public.journal_lines (entry_id, ledger_account_id, currency, debit, credit) values
+        (p_entry, public.ledger_id('comisiones'), op.currency, op.fee_amount, 0),
+        (p_entry, public.ledger_id('fondos', p_account => op.from_account_id), op.currency, 0, op.fee_amount);
+    end if;
+  end if;
+end;
+$$;
+
 create or replace function public.post_operation(p_id uuid) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare
@@ -683,13 +717,19 @@ $$;
 
 -- Registra un cobro (total o parcial) de una factura. Aumenta la caja de la
 -- cuenta receptora. No puede superar el saldo pendiente de la factura.
+-- p_amount es el importe BRUTO que cancela la factura; p_bank_fee es lo que
+-- el banco descontó al acreditar (impuestos): entra a la caja el neto y lo
+-- descontado queda como gasto de la categoría p_fee_category_id.
 -- Lo carga quien emitió la factura, el custodio de la cuenta o un admin.
+-- No depende del mes de la factura: un saldo puede cobrarse meses después.
 create or replace function public.register_collection(
-  p_invoice_id    uuid,
-  p_amount        numeric,
-  p_date          date,
-  p_to_account_id uuid,
-  p_description   text default null
+  p_invoice_id      uuid,
+  p_amount          numeric,
+  p_date            date,
+  p_to_account_id   uuid,
+  p_description     text default null,
+  p_bank_fee        numeric default null,
+  p_fee_category_id uuid default null
 ) returns uuid
 language plpgsql security definer set search_path = public as $$
 declare
@@ -722,6 +762,12 @@ begin
   if p_amount is null or p_amount <= 0 or round(p_amount, 2) <> p_amount then
     raise exception 'El importe debe ser positivo y con hasta dos decimales';
   end if;
+  if p_bank_fee is not null and (p_bank_fee < 0 or round(p_bank_fee, 2) <> p_bank_fee) then
+    raise exception 'Lo que descontó el banco debe ser un importe con hasta dos decimales';
+  end if;
+  if coalesce(p_bank_fee, 0) > 0 and p_fee_category_id is null then
+    select id into p_fee_category_id from public.categories where kind = 'gasto' and name = 'Impuestos bancarios';
+  end if;
   if p_date is null then raise exception 'Indicá la fecha del cobro'; end if;
   if p_date < inv.issue_date then raise exception 'El cobro no puede ser anterior a la emisión de la factura'; end if;
 
@@ -732,9 +778,10 @@ begin
       inv.number, inv.amount - collected, inv.currency;
   end if;
 
-  insert into public.operations (kind, status, effective_date, amount, currency, description,
+  insert into public.operations (kind, status, effective_date, amount, currency, fee_amount, category_id, description,
       to_account_id, partner_id, counterparty, project_id, invoice_id, created_by)
-  values ('cobro', 'borrador', p_date, p_amount, inv.currency,
+  values ('cobro', 'borrador', p_date, p_amount, inv.currency, nullif(p_bank_fee, 0),
+      case when coalesce(p_bank_fee, 0) > 0 then p_fee_category_id end,
       coalesce(nullif(trim(p_description), ''), 'Cobro factura ' || inv.number),
       acc.id, acc.partner_id, (select c.name from public.projects p join public.clients c on c.id = p.client_id where p.id = inv.project_id),
       inv.project_id, inv.id, auth.uid())
@@ -778,7 +825,15 @@ select i.id, i.project_id, i.operation_id, i.issuer_partner_id, i.number, i.issu
        (o.status = 'anulado') as voided,
        coalesce(col.collected, 0)::numeric(15,2) as collected,
        (case when o.status = 'anulado' then 0 else i.amount - coalesce(col.collected, 0) end)::numeric(15,2) as outstanding,
+       coalesce(col.bank_fees, 0)::numeric(15,2) as bank_fees,
+       (coalesce(col.collected, 0) - coalesce(col.bank_fees, 0))::numeric(15,2) as net_received,
        col.last_collected_on,
+       -- Antigüedad del saldo pendiente: días desde la emisión y días de atraso
+       -- respecto del vencimiento (o de la emisión si no tiene vencimiento).
+       case when o.status <> 'anulado' and i.amount > coalesce(col.collected, 0)
+            then greatest((now() at time zone 'America/Argentina/Buenos_Aires')::date - i.issue_date, 0) end as days_outstanding,
+       case when o.status <> 'anulado' and i.amount > coalesce(col.collected, 0)
+            then greatest((now() at time zone 'America/Argentina/Buenos_Aires')::date - coalesce(i.due_date, i.issue_date), 0) end as days_overdue,
        case
          when o.status = 'anulado' then 'anulada'
          when coalesce(col.collected, 0) >= i.amount then 'cobrada'
@@ -792,22 +847,31 @@ select i.id, i.project_id, i.operation_id, i.issuer_partner_id, i.number, i.issu
   join public.clients c on c.id = p.client_id
   join public.partners pa on pa.id = i.issuer_partner_id
   left join lateral (
-    select sum(x.amount) as collected, max(x.effective_date) as last_collected_on
+    select sum(x.amount) as collected, sum(coalesce(x.fee_amount, 0)) as bank_fees, max(x.effective_date) as last_collected_on
       from public.operations x
      where x.invoice_id = i.id and x.kind = 'cobro' and x.status = 'confirmado') col on true;
 
 -- Costos imputados a cada proyecto, por moneda.
 --   paid: egresos pagados desde la caja; out_of_pocket: pagados por un socio
 --   con dinero propio (Meraki se los debe reintegrar).
+--   bank_fees: impuestos que el banco descontó al acreditar cobros del proyecto.
 create view public.v_project_costs with (security_invoker = true) as
-select o.project_id, o.currency,
-       sum(o.amount) filter (where o.kind = 'egreso')::numeric(15,2) as paid,
-       sum(o.amount) filter (where o.kind = 'gasto_bolsillo')::numeric(15,2) as out_of_pocket,
-       sum(o.amount)::numeric(15,2) as total,
-       count(*) as operations
-  from public.operations o
- where o.project_id is not null and o.status = 'confirmado' and o.kind in ('egreso', 'gasto_bolsillo')
- group by o.project_id, o.currency;
+select c.project_id, c.currency,
+       sum(c.amount) filter (where c.kind = 'egreso')::numeric(15,2) as paid,
+       sum(c.amount) filter (where c.kind = 'gasto_bolsillo')::numeric(15,2) as out_of_pocket,
+       sum(c.amount) filter (where c.kind = 'cobro')::numeric(15,2) as bank_fees,
+       sum(c.amount)::numeric(15,2) as total,
+       count(*) filter (where c.kind <> 'cobro') as operations
+  from (
+    select o.project_id, o.currency, o.kind, o.amount
+      from public.operations o
+     where o.project_id is not null and o.status = 'confirmado' and o.kind in ('egreso', 'gasto_bolsillo')
+    union all
+    select o.project_id, o.currency, o.kind, o.fee_amount
+      from public.operations o
+     where o.status = 'confirmado' and o.kind = 'cobro' and coalesce(o.fee_amount, 0) > 0
+  ) c
+ group by c.project_id, c.currency;
 
 -- Ficha resumida de cada proyecto: presupuesto, facturado, cobrado, saldos
 -- y costos en la moneda del proyecto.
@@ -875,7 +939,7 @@ grant execute on function
                           public.operation_status, char, numeric, numeric, uuid, uuid),
   public.void_operation(uuid, text, date),
   public.create_invoice(uuid, uuid, text, date, numeric, date, text, text),
-  public.register_collection(uuid, numeric, date, uuid, text),
+  public.register_collection(uuid, numeric, date, uuid, text, numeric, uuid),
   public.set_operation_project(uuid, uuid, uuid)
 to authenticated;
 revoke execute on function public.validate_project(), public.validate_budget(),

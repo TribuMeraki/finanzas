@@ -210,9 +210,28 @@ export async function registerCollection(_prev: FormState, formData: FormData): 
       date: isoDate,
       to_account_id: uuid,
       description: optionalText(300),
+      bank_fee: z
+        .string()
+        .optional()
+        .transform((v, ctx) => {
+          if (!v) return null;
+          const parsed = parseAmount(v);
+          if (parsed === null) {
+            ctx.addIssue({ code: "custom", message: "Importe de impuestos descontados inválido." });
+            return z.NEVER;
+          }
+          return Number(parsed) > 0 ? parsed : null;
+        }),
+      fee_category_id: z
+        .string()
+        .optional()
+        .transform((v) => (v ? v : null))
+        .pipe(uuid.nullable()),
     })
     .safeParse({
       invoice_id: formData.get("invoice_id"),
+      bank_fee: field(formData, "bank_fee"),
+      fee_category_id: field(formData, "fee_category_id"),
       amount: field(formData, "amount") ?? "",
       date: field(formData, "date"),
       to_account_id: field(formData, "to_account_id"),
@@ -231,10 +250,16 @@ export async function registerCollection(_prev: FormState, formData: FormData): 
     p_date: d.date,
     p_to_account_id: d.to_account_id,
     p_description: d.description,
+    p_bank_fee: d.bank_fee,
+    p_fee_category_id: d.bank_fee ? d.fee_category_id : null,
   });
   if (error) return { error: friendly(error.message) };
   revalidatePath("/", "layout");
-  return { ok: "Cobro registrado. La caja de la cuenta receptora ya lo refleja." };
+  return {
+    ok: d.bank_fee
+      ? "Cobro registrado. La factura se descuenta por el importe completo y lo que retuvo el banco queda como gasto."
+      : "Cobro registrado. La caja de la cuenta receptora ya lo refleja.",
+  };
 }
 
 /** Imputa un gasto ya registrado a un proyecto y proveedor (no cambia saldos). */
