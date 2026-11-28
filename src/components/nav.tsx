@@ -23,6 +23,8 @@ const I = {
   film: <path d="M4 4h16v16H4zM8 4v16m8-16v16M4 8h4m8 0h4M4 12h16M4 16h4m8 0h4" />,
   repeat: <path d="M17 2l4 4-4 4M3 11V9a3 3 0 0 1 3-3h15M7 22l-4-4 4-4M21 13v2a3 3 0 0 1-3 3H3" />,
   laptop: <path d="M4 5h16v11H4zM2 19h20" />,
+  lock: <path d="M6 11h12v10H6zM8 11V7a4 4 0 0 1 8 0v4" />,
+  chart: <path d="M4 20V10m6 10V4m6 16v-7m4 7H2" />,
 };
 
 function Icon({ d, className = "h-5 w-5" }: { d: ReactNode; className?: string }) {
@@ -41,6 +43,10 @@ const MAIN: Item[] = [
   { href: "/compromisos", label: "Compromisos", icon: I.calendar },
   { href: "/cuentas", label: "Cuentas", icon: I.bank },
   { href: "/socios", label: "Socios", icon: I.users },
+];
+const REPORTS: Item[] = [
+  { href: "/informes", label: "Informes", icon: I.chart },
+  { href: "/cierres", label: "Cierres", icon: I.lock },
 ];
 const COMMITMENTS: Item[] = [
   { href: "/sueldos", label: "Sueldos", icon: I.wallet },
@@ -73,7 +79,7 @@ export function Sidebar({ who }: { who: string }) {
     </Link>
   );
   return (
-    <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col border-r border-zinc-900 px-3 py-5 md:flex">
+    <aside className="sticky top-0 hidden h-dvh w-60 shrink-0 flex-col overflow-y-auto border-r border-zinc-900 px-3 py-5 md:flex">
       <div className="mb-6 px-3">
         <p className="text-lg font-semibold tracking-tight text-zinc-50">Meraki</p>
         <p className="text-xs text-zinc-500">Finanzas</p>
@@ -87,6 +93,8 @@ export function Sidebar({ who }: { who: string }) {
       <nav className="flex flex-col gap-1">{MAIN.map(link)}</nav>
       <div className="my-4 border-t border-zinc-900" />
       <nav className="flex flex-col gap-1">{COMMITMENTS.map(link)}</nav>
+      <div className="my-4 border-t border-zinc-900" />
+      <nav className="flex flex-col gap-1">{REPORTS.map(link)}</nav>
       <div className="my-4 border-t border-zinc-900" />
       <nav className="flex flex-col gap-1">{SECONDARY.map(link)}</nav>
       <div className="mt-auto px-3 text-xs text-zinc-500">
@@ -116,6 +124,7 @@ export function BottomNav() {
   const moreActive =
     SECONDARY.some((s) => isActive(pathname, s.href)) ||
     COMMITMENTS.some((s) => isActive(pathname, s.href)) ||
+    REPORTS.some((s) => isActive(pathname, s.href)) ||
     ["/socios", "/cuentas", "/facturas", "/compromisos"].some((h) => pathname.startsWith(h)) ||
     pathname === "/mas";
   return (

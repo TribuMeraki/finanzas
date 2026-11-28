@@ -5,7 +5,9 @@ Aplicación web privada para administrar las finanzas internas de Meraki. Esta v
 la **Etapa 2: proyectos y facturación** (proyectos, presupuestos, facturas, cobros parciales, esquema de cobro 50/50
 configurable, saldos por facturar y por cobrar, costos y proveedores por proyecto y resultado preliminar) y la **Etapa 3:
 socios y compromisos** (sueldos variables por período con pagos parciales y adelantos, adicional por rodaje, reintegros y
-préstamos de socios, gastos recurrentes, equipamiento en cuotas y vencimientos de proveedores). Pesos (ARS) y dólares (USD).
+préstamos de socios, gastos recurrentes, equipamiento en cuotas y vencimientos de proveedores) y la **Etapa 4: cierres
+e informes** (cierre mensual guiado, conciliación con saldos reales, reserva acumulada, exportación PDF/Excel, informes,
+comparación de períodos, alertas y proyección de caja). Pesos (ARS) y dólares (USD).
 
 Stack: Next.js (App Router) + TypeScript + Tailwind · Supabase (Auth, Postgres, RLS, Storage) · Zod.
 
@@ -85,6 +87,28 @@ Stack: Next.js (App Router) + TypeScript + Tailwind · Supabase (Auth, Postgres,
   del sueldo o adicional, o un admin. Cargar sueldos y configurar el adicional son del admin (ampliables en
   Configuración → Permisos). Anular algo ya devengado requiere el permiso de anular confirmados.
 
+## Cierres e informes (Etapa 4)
+
+- **Cierre mensual guiado** (Cierres): diez pasos (facturas y cobros, gastos y proveedores, saldos reales, diferencias,
+  sueldos y adicionales, cuotas y compromisos, por cobrar, caja y reserva, informe, cierre). Se cierran en orden, desde
+  el mes de inicio, y sólo cuando el mes terminó.
+- **Cerrar no crea ingresos ni gastos**: congela el informe del mes (`monthly_closings.snapshot`) y ese saldo final es la
+  caja inicial del mes siguiente. No genera asientos.
+- **Un mes cerrado no bloquea**: se puede seguir cargando con fecha de ese mes. Esas operaciones quedan como **ajustes
+  posteriores al cierre** (`period_adjustments`), se suman a la caja inicial del mes siguiente, aparecen como alerta y
+  un admin las revisa con una nota. Para rehacer el informe congelado se reabre el último cierre (queda en el historial).
+- **Conciliación**: para cerrar, cada cuenta activa necesita un saldo bancario al último día del mes; las diferencias se
+  explican con una nota o con un ajuste de conciliación.
+- **Reserva acumulada**: es una clasificación de la caja, no dinero extra ni un movimiento. Propuesta = reserva anterior +
+  resultado del mes, entre 0 y lo disponible (caja − compromisos). El admin puede confirmar otro importe (nunca mayor que
+  la caja) dejando una nota. En Inicio se ve lo libre después de la reserva.
+- **Informes** (Informes): resumen y evolución mensual, facturación y cobranza, proyectos, gastos por categoría, socios,
+  compromisos, proyección de caja a 3/6/12 meses (sólo con compromisos y cobros pendientes cargados, sin estimar) y
+  comparación de dos meses. Cada mes se exporta a **PDF** y **Excel** (`/exportar/AAAA-MM/pdf|excel`).
+- **Alertas** (Inicio e Informes): compromisos vencidos o por vencer en 7 días, facturas vencidas, mes anterior sin cerrar,
+  ajustes posteriores sin revisar, caja proyectada negativa y reserva mayor que lo disponible. Todo por reglas fijas.
+- Cerrar y reabrir es del admin (permiso `cerrar_periodos`, ampliable en Configuración → Permisos).
+
 ## Seguridad
 
 - Ingreso con enlace mágico por correo. **El primer usuario que se registre queda como administrador**; los demás sólo
@@ -121,14 +145,12 @@ versiones, factura que no mueve caja, cobros parciales y tope, permisos por soci
 facturas, proyecto en USD con esquema 30/70, factura previa al inicio) y Etapa 3 (sueldos distintos, sueldo parcial,
 adelanto sin sueldo acordado y corrección del importe, dos rodajes con adicional, pago parcial de un adicional, criterios
 de varios días, notebook en cuotas que no es egreso hasta pagarse, gasto recurrente variable, pago de bolsillo,
-vencimiento de proveedor imputado a proyecto, anulación de pagos y disponible). Cada migración se aplica en una sola
+vencimiento de proveedor imputado a proyecto, anulación de pagos y disponible) y Etapa 4 (identidades del informe,
+conciliación y diferencias, reserva, orden de cierre, cierre sin asientos, caja inicial = cierre anterior, inmutabilidad,
+ajuste posterior al cierre y su revisión, reapertura, evolución y proyección). Cada migración se aplica en una sola
 transacción, como en el SQL Editor de Supabase.
 
 ```bash
 # con un Postgres local y un usuario con permiso para crear bases
 ./supabase/tests/run.sh
 ```
- 
-## Fuera de esta etapa
-
-Cierres mensuales guiados, informes PDF/Excel, proyecciones y alertas de vencimientos (Etapa 4).

@@ -3,6 +3,8 @@ import { Card, PageHeader } from "@/components/ui";
 import { getSession } from "@/lib/data";
 
 const MORE_ITEMS = [
+  { href: "/informes", label: "Informes y alertas" },
+  { href: "/cierres", label: "Cierres mensuales" },
   { href: "/facturas", label: "Facturas y cobranza" },
   { href: "/compromisos", label: "Compromisos y vencimientos" },
   { href: "/sueldos", label: "Sueldos" },
