@@ -68,3 +68,4 @@ conciliación con ajuste, reversión, permisos, cobros en USD, comisiones y camb
 
 Proyectos, facturas y cobranza (Etapa 2); sueldos, adicional de Maru, cuotas y gastos recurrentes (Etapa 3); cierres
 mensuales e informes PDF/Excel (Etapa 4). Sueldos y adicional de Maru quedan sin importe hasta que los socios lo definan.
+ 
