@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useMemo, useState } from "react";
+import { useConfirmSubmit } from "@/components/confirm";
 import { buttonClass, inputClass, Label, Notice, secondaryButtonClass } from "@/components/ui";
 import { money, parseAmount, rate } from "@/lib/format";
 import type { Field, Shortcut } from "@/lib/operations";
@@ -44,6 +45,7 @@ export function OperationForm({
   lastRate: string | null;
 }) {
   const [state, action, pending] = useActionState<FormState, FormData>(createOperation, {});
+  const { onSubmit, dialog } = useConfirmSubmit();
   const label = (f: Field) => shortcut.labels?.[f] ?? DEFAULT_LABELS[f];
   const has = (f: Field) => shortcut.fields.includes(f);
   const isExchange = shortcut.kind === "cambio_moneda";
@@ -102,12 +104,12 @@ export function OperationForm({
     ));
 
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form action={action} className="flex flex-col gap-4" onSubmit={(e) => onSubmit(e, `¿Registrar: ${shortcut.title.toLowerCase()}?`)}>
       <input type="hidden" name="kind" value={shortcut.kind} />
       <input type="hidden" name="currency" value={opCurrency} />
 
       {isExchange ? (
-        <details className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-3" open>
+        <details data-confirm-skip className="rounded-xl border border-zinc-800 bg-zinc-950/60 p-3" open>
           <summary className="cursor-pointer text-sm text-zinc-300">¿Cuántos dólares hay que cambiar?</summary>
           <div className="mt-3 grid grid-cols-2 gap-3">
             <div>
@@ -305,6 +307,7 @@ export function OperationForm({
           Guardar como pendiente
         </button>
       </div>
+      {dialog}
     </form>
   );
 }

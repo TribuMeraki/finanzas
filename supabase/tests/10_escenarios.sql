@@ -164,7 +164,7 @@ end $$;
 -- Dólares: cobro en Wise, paso a Fiwind con comisión y cambio parcial a pesos
 select t.as_user('maru@meraki.test');
 insert into public.accounts (partner_id, name, bank, currency, fee_pct) values
-  (t.partner('Maru'), 'Wise USD', 'Wise', 'USD', null),
+  (null, 'Wise USD', 'Wise', 'USD', null),
   (t.partner('Maru'), 'Fiwind USD', 'Fiwind', 'USD', 1),
   (t.partner('Maru'), 'Fiwind ARS', 'Fiwind', 'ARS', null);
 select public.create_operation('ingreso', '2027-01-12', 1000, 'Cobro cliente exterior', null, t.acc('Wise USD'),
@@ -172,6 +172,7 @@ select public.create_operation('ingreso', '2027-01-12', 1000, 'Cobro cliente ext
 do $$ begin
   assert (select currency from public.operations where description = 'Cobro cliente exterior') = 'USD';
   assert t.bal('Wise USD') = 1000;
+  assert (select balance from public.v_account_balances where account_name = 'Wise USD') = 1000; -- cuenta sin socio
   -- no se puede mezclar monedas en una transferencia
   begin perform public.create_operation('transferencia', '2027-01-13', 10, 'mal', t.acc('Wise USD'), t.acc('Fiwind ARS'));
         raise exception 'FALLO: transferencia entre monedas';

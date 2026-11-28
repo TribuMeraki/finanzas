@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ActionForm } from "@/components/action-form";
+import { ConfirmForm } from "@/components/confirm";
 import { describeFlow } from "@/components/operation-list";
 import { Amount, Card, CardTitle, inputClass, Label, Notice, PageHeader, StatusBadge } from "@/components/ui";
 import { getMasterData, getMemberNames, getPermissions, getSession } from "@/lib/data";
@@ -210,12 +211,12 @@ export default async function OperationPage({
             <Card className="p-4">
               <h2 className="mb-3 text-xs font-medium uppercase tracking-wider text-zinc-400">Confirmar</h2>
               <p className="mb-3 text-sm text-zinc-400">Al confirmar se genera el asiento y se actualizan los saldos.</p>
-              <form action={confirmOperation}>
+              <ConfirmForm action={confirmOperation} title={`¿Confirmar #${op.number} por ${money(op.amount, op.currency)}?`}>
                 <input type="hidden" name="id" value={op.id} />
                 <button className="h-12 w-full rounded-xl bg-emerald-500 text-base font-semibold text-zinc-950 hover:bg-emerald-400 md:h-10 md:text-sm">
                   Confirmar movimiento
                 </button>
-              </form>
+              </ConfirmForm>
             </Card>
           ) : null}
 
@@ -232,7 +233,7 @@ export default async function OperationPage({
               <ActionForm
                 action={voidOperation}
                 submitLabel={canReverse ? "Anular movimiento" : "Descartar"}
-                confirmMessage="¿Seguro? Esta acción queda registrada en el historial."
+                confirmMessage={canReverse ? `¿Anular #${op.number} con una reversión?` : `¿Descartar #${op.number}?`}
               >
                 <input type="hidden" name="id" value={op.id} />
                 <div>

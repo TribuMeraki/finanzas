@@ -81,7 +81,7 @@ export default async function OpeningPage() {
             ) : pending.length === 0 ? (
               <p className="text-sm text-zinc-500">Todas las cuentas activas ya tienen saldo inicial.</p>
             ) : (
-              <ActionForm action={saveOpening} submitLabel="Guardar saldos iniciales" confirmMessage="¿Confirmás los saldos iniciales? Quedan registrados como movimientos confirmados.">
+              <ActionForm action={saveOpening} submitLabel="Guardar saldos iniciales" confirmMessage="¿Confirmás estos saldos iniciales? Se cargan una sola vez por cuenta.">
                 <div>
                   <Label htmlFor="effective_date">Fecha del saldo</Label>
                   <input id="effective_date" name="effective_date" type="date" required defaultValue={dayBefore(startDate)} className={inputClass} />

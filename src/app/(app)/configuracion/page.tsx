@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { ActionForm } from "@/components/action-form";
+import { ConfirmForm } from "@/components/confirm";
 import { Card, CardTitle, inputClass, Label, Notice, PageHeader } from "@/components/ui";
 import { getMasterData, getPermissions, getSession, getStartDate } from "@/lib/data";
 import { rate } from "@/lib/format";
@@ -75,13 +76,13 @@ export default async function SettingsPage() {
                         className="h-10 w-28 rounded-xl border border-zinc-800 bg-zinc-950 px-3 text-sm"
                       />
                     </ActionForm>
-                    <form action={toggleAccount}>
+                    <ConfirmForm action={toggleAccount} title={a.active ? `¿Desactivar ${a.name}?` : `¿Activar ${a.name}?`}>
                       <input type="hidden" name="id" value={a.id} />
                       <input type="hidden" name="active" value={String(a.active)} />
                       <button className="h-10 rounded-xl border border-zinc-800 px-3 text-xs text-zinc-400 hover:text-zinc-100">
                         {a.active ? "Desactivar" : "Activar"}
                       </button>
-                    </form>
+                    </ConfirmForm>
                   </div>
                 ) : null}
               </li>
@@ -135,7 +136,7 @@ export default async function SettingsPage() {
                   {m.email} {m.user_id === user.id ? <span className="text-xs text-zinc-500">(vos)</span> : null}
                 </p>
                 {isAdmin ? (
-                  <form action={updateMember} className="mt-2 flex flex-wrap items-center gap-2">
+                  <ConfirmForm action={updateMember} title={`¿Cambiar el acceso de ${m.email}?`} className="mt-2 flex flex-wrap items-center gap-2">
                     <input type="hidden" name="user_id" value={m.user_id} />
                     <select name="partner_id" defaultValue={m.partner_id ?? ""} className={smallSelect}>
                       <option value="">Sin socio</option>
@@ -153,7 +154,7 @@ export default async function SettingsPage() {
                       <input type="checkbox" name="active" defaultChecked={m.active} className="accent-emerald-500" /> Activo
                     </label>
                     <button className="h-10 rounded-xl bg-zinc-800 px-3 text-xs text-zinc-100">Guardar</button>
-                  </form>
+                  </ConfirmForm>
                 ) : (
                   <p className="text-xs text-zinc-500">
                     {m.role === "admin" ? "Administrador" : "Socio"}

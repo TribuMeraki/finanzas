@@ -864,7 +864,7 @@ select a.id as account_id, a.name as account_name, a.bank, a.currency, a.active,
        -- diferencia vigente: saldo bancario informado vs. saldo calculado hoy a esa fecha
        (r.bank_balance - public.account_balance(a.id, r.as_of))::numeric(15,2) as last_difference
   from public.accounts a
-  join public.partners p on p.id = a.partner_id
+  left join public.partners p on p.id = a.partner_id
   left join public.ledger_accounts la on la.account_id = a.id and la.role = 'fondos'
   left join public.journal_lines l on l.ledger_account_id = la.id
   left join lateral (

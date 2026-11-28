@@ -1,6 +1,7 @@
 "use client";
 
 import { useActionState, useEffect, useRef, type ReactNode } from "react";
+import { useConfirmSubmit } from "./confirm";
 import { buttonClass, Notice } from "./ui";
 
 type State = { error?: string; ok?: string };
@@ -20,10 +21,12 @@ export function ActionForm({
   pendingLabel?: string;
   className?: string;
   resetOnSuccess?: boolean;
+  /** Título del diálogo de confirmación. Todos los formularios piden confirmar. */
   confirmMessage?: string;
 }) {
   const [state, formAction, pending] = useActionState<State, FormData>(action, {});
   const ref = useRef<HTMLFormElement>(null);
+  const { onSubmit, dialog } = useConfirmSubmit();
 
   useEffect(() => {
     if (state.ok && resetOnSuccess) ref.current?.reset();
@@ -34,9 +37,7 @@ export function ActionForm({
       ref={ref}
       action={formAction}
       className={className}
-      onSubmit={(e) => {
-        if (confirmMessage && !window.confirm(confirmMessage)) e.preventDefault();
-      }}
+      onSubmit={(e) => onSubmit(e, confirmMessage)}
     >
       {children}
       {state.error ? <Notice tone="error">{state.error}</Notice> : null}
@@ -46,6 +47,7 @@ export function ActionForm({
           {pending ? pendingLabel : submitLabel}
         </button>
       </div>
+      {dialog}
     </form>
   );
 }

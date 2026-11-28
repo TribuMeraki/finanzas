@@ -32,21 +32,24 @@ Stack: Next.js (App Router) + TypeScript + Tailwind · Supabase (Auth, Postgres,
   pueden entrar si un administrador los invitó (lo hace cumplir un trigger en la base).
 - RLS en todas las tablas. Las operaciones financieras sólo se escriben mediante funciones SQL (`create_operation`,
   `confirm_operation`, `void_operation`, `record_reconciliation`) que validan permisos y generan asientos equilibrados.
-- Permisos configurables para socios (Configuración → Permisos): cargar aperturas, anular confirmados, ajustar
-  conciliaciones, ver auditoría. Los administradores pueden todo.
+- Todos los socios ven todos los saldos y cargan sus propios cobros, gastos, pagos, transferencias y cambios sin
+  trabas. Quedan para el administrador: anular lo confirmado, ajustes de conciliación, saldos iniciales y configuración
+  (se puede ampliar en Configuración → Permisos).
+- **Doble confirmación**: todo formulario que cambia datos muestra un resumen ("¿Estás seguro?") antes de guardar,
+  incluidas reversiones, conciliaciones y cambios de configuración.
 - Comprobantes en un bucket privado de Storage (`comprobantes`), con enlaces firmados temporales.
 - Auditoría (`audit_log`) de altas, cambios y anulaciones en todas las tablas principales.
 
 ## Puesta en marcha
 
-1. Crear un proyecto en Supabase.
-2. Aplicar las migraciones de `supabase/migrations/` en orden (con la CLI: `supabase db push`, o pegándolas en el SQL Editor).
+1. Proyecto Supabase: **finanzas** (`ivbgzmmftlddqpwzxwwy`, región São Paulo), con las migraciones de
+   `supabase/migrations/` ya aplicadas. Para otro proyecto: `supabase db push` o pegarlas en orden en el SQL Editor.
 3. En Supabase → Authentication → URL Configuration, agregar `https://TU-DOMINIO/auth/callback` (y
    `http://localhost:3000/auth/callback` para desarrollo) como Redirect URL.
 4. Copiar `.env.example` a `.env.local` y completar URL y anon key.
 5. `npm install` y `npm run dev`.
 6. **Registrarse primero con el correo de quien va a administrar** (queda como admin), crear las cuentas en Configuración,
-   invitar a los socios y cargar los saldos iniciales en Apertura.
+   invitar a los socios y cargar los saldos iniciales en Apertura (una sola vez, en conjunto, desde la cuenta admin).
 
 En el celular se puede instalar desde el navegador ("Agregar a pantalla de inicio").
 
