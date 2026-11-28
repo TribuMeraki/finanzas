@@ -63,7 +63,7 @@ conciliación con ajuste, reversión, permisos, cobros en USD, comisiones y camb
 # con un Postgres local y un usuario con permiso para crear bases
 ./supabase/tests/run.sh
 ```
-
+ 
 ## Fuera de esta etapa
 
 Proyectos, facturas y cobranza (Etapa 2); sueldos, adicional de Maru, cuotas y gastos recurrentes (Etapa 3); cierres
